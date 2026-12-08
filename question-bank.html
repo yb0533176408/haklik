@@ -29,6 +29,15 @@
         .chip:hover { border-color: #ffd867; }
         .chip.on { background: linear-gradient(180deg, #fff6cf, #ffd867 55%, #d49a1e); color: #14213d; border-color: #fff6cf; }
         .chip .cnt { font-size: .8rem; opacity: .75; font-weight: 600; }
+        .levels { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+        .levels .lbl { color: #cfe0ff; font-weight: 700; margin-left: 4px; }
+        .chip.lv1.on { background: linear-gradient(180deg, #b8f5c8, #4fcf77); border-color: #b8f5c8; color: #0e2a12; }
+        .chip.lv2.on { background: linear-gradient(180deg, #fff1b8, #f5c542); border-color: #fff1b8; color: #3a2a00; }
+        .chip.lv3.on { background: linear-gradient(180deg, #ffc4c4, #e85b5b); border-color: #ffc4c4; color: #3a0000; }
+        .lv-tag { display: inline-block; font-size: .75rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; margin-right: 8px; vertical-align: middle; }
+        .lv-tag.l1 { background: #4fcf77; color: #0e2a12; }
+        .lv-tag.l2 { background: #f5c542; color: #3a2a00; }
+        .lv-tag.l3 { background: #e85b5b; color: #fff; }
         #search { flex: 0 1 230px; padding: 9px 12px; border-radius: 10px; font-size: .95rem; box-sizing: border-box; }
 
         .cat-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 22px 4px 10px; }
@@ -87,6 +96,8 @@
             <input type="text" id="search" placeholder="🔍 חיפוש שאלה...">
         </div>
 
+        <div class="levels" id="levels"></div>
+
         <div id="list"></div>
     </div>
 
@@ -111,6 +122,9 @@
         const picked = new Set();       // מפתחות השאלות שנבחרו
         let inGame = new Set();         // נוסחי שאלות שכבר נמצאים במשחק
         let activeCat = 'all';
+        let activeLevel = 0;            // 0 = כל הרמות
+        const LV_NAME = { 1: 'קל', 2: 'בינוני', 3: 'קשה' };
+        const levelOk = q => !activeLevel || q.level === activeLevel;
         const byKey = {};
         BANK.categories.forEach(c => c.questions.forEach(q => byKey[q.key] = q));
 
@@ -124,29 +138,44 @@
         }
 
         function renderChips() {
-            const all = [{ id: 'all', name: 'כל הנושאים', icon: 'fa-th-large', n: BANK.count }]
-                .concat(BANK.categories.map(c => ({ id: c.id, name: c.name, icon: c.icon, n: c.questions.length })));
+            const cnt = c => c.questions.filter(levelOk).length;
+            const all = [{ id: 'all', name: 'כל הנושאים', icon: 'fa-th-large', n: BANK.categories.reduce((t, c) => t + cnt(c), 0) }]
+                .concat(BANK.categories.map(c => ({ id: c.id, name: c.name, icon: c.icon, n: cnt(c) })));
             document.getElementById('chips').innerHTML = all.map(c =>
                 `<span class="chip ${c.id === activeCat ? 'on' : ''}" data-cat="${c.id}"><i class="fas ${c.icon}"></i>${esc(c.name)} <span class="cnt">(${c.n})</span></span>`
             ).join('');
         }
 
-        function renderList() {
+        function renderLevels() {
+            const inCat = BANK.categories.filter(c => activeCat === 'all' || c.id === activeCat).flatMap(c => c.questions);
+            const items = [{ id: 0, name: 'כל הרמות', n: inCat.length }]
+                .concat([1, 2, 3].map(l => ({ id: l, name: LV_NAME[l], n: inCat.filter(q => q.level === l).length })));
+            document.getElementById('levels').innerHTML = '<span class="lbl"><i class="fas fa-signal"></i> רמת קושי:</span>' + items.map(l =>
+                `<span class="chip lv${l.id} ${l.id === activeLevel ? 'on' : ''}" data-lv="${l.id}">${l.name} <span class="cnt">(${l.n})</span></span>`
+            ).join('');
+        }
+
+        // השאלות שמוצגות כרגע בנושא (לפי רמה וחיפוש)
+        function visibleIn(cat) {
             const term = norm(document.getElementById('search').value);
+            return cat.questions.filter(q => levelOk(q) && (!term || q.text.includes(term) || q.answers.some(a => a.includes(term))));
+        }
+
+        function renderList() {
             let html = '';
             BANK.categories.forEach(cat => {
                 if (activeCat !== 'all' && cat.id !== activeCat) return;
-                const qs = cat.questions.filter(q => !term || q.text.includes(term) || q.answers.some(a => a.includes(term)));
+                const qs = visibleIn(cat);
                 if (!qs.length) return;
                 html += `<div class="cat-head"><h2><i class="fas ${cat.icon}"></i> ${esc(cat.name)}</h2>
-                         <span class="sel-all" data-sel="${cat.id}">בחר את כל הנושא</span></div>`;
+                         <span class="sel-all" data-sel="${cat.id}">${activeLevel ? 'בחר את כל השאלות ה' + (activeLevel === 1 ? 'קלות' : activeLevel === 2 ? 'בינוניות' : 'קשות') : 'בחר את כל הנושא'}</span></div>`;
                 qs.forEach(q => {
                     const dup = inGame.has(norm(q.text));
                     const on = picked.has(q.key);
                     html += `<div class="q-card ${on ? 'picked' : ''} ${dup ? 'in-game' : ''}" data-key="${q.key}">
                         <input type="checkbox" ${on ? 'checked' : ''} ${dup ? 'disabled' : ''}>
                         <div class="q-body">
-                            <div class="q-text">${esc(q.text)}${dup ? '<span class="tag-in">✓ כבר במשחק</span>' : ''}</div>
+                            <div class="q-text">${esc(q.text)}<span class="lv-tag l${q.level}">${LV_NAME[q.level]}</span>${dup ? '<span class="tag-in">✓ כבר במשחק</span>' : ''}</div>
                             <div class="q-ans">${q.answers.map((a, i) =>
                                 `<span class="${i + 1 === q.correct ? 'ok' : ''}"><em>${i + 1}</em><bdi>${esc(a)}</bdi></span>`).join('')}</div>
                         </div></div>`;
@@ -171,14 +200,18 @@
 
         document.getElementById('chips').addEventListener('click', e => {
             const c = e.target.closest('.chip'); if (!c) return;
-            activeCat = c.dataset.cat; renderChips(); renderList();
+            activeCat = c.dataset.cat; renderChips(); renderLevels(); renderList();
+        });
+        document.getElementById('levels').addEventListener('click', e => {
+            const c = e.target.closest('.chip'); if (!c) return;
+            activeLevel = Number(c.dataset.lv); renderChips(); renderLevels(); renderList();
         });
         document.getElementById('search').addEventListener('input', renderList);
         document.getElementById('list').addEventListener('click', e => {
             const sel = e.target.closest('.sel-all');
             if (sel) {
                 const cat = BANK.categories.find(c => c.id === sel.dataset.sel);
-                const free = cat.questions.filter(q => !inGame.has(norm(q.text)));
+                const free = visibleIn(cat).filter(q => !inGame.has(norm(q.text)));
                 const allOn = free.length && free.every(q => picked.has(q.key));
                 free.forEach(q => toggle(q.key, !allOn));
                 renderList(); updateBar(); return;
@@ -249,7 +282,7 @@
                 updateBar(); return;
             }
             document.getElementById('game-name').textContent = gameName;
-            renderChips(); renderList(); updateBar();
+            renderChips(); renderLevels(); renderList(); updateBar();
             try { await loadExisting(); renderList(); updateBar(); }
             catch (e) { console.warn('טעינת שאלות המשחק נכשלה', e); }
         })();
