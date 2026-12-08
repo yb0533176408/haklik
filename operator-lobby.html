@@ -350,7 +350,7 @@
             <div id="kl-logo-host"></div>
             <h1 id="welcome-title">ברוכים הבאים</h1>
             <div class="kl-join" id="info-panel">
-                <div><small>מתקשרים לקו המשחקים</small><b>073-351-5989</b></div>
+                <div><small>מתקשרים לקו המשחקים</small><b data-klik-phone>073-351-5989</b></div>
                 <div><small>ומקישים את קוד המשחק</small><b id="game-code-display">…</b></div>
             </div>
             <div class="kl-go">מתחילים!</div>
@@ -368,7 +368,10 @@
         const SB_KEY = 'sb_publishable_a6LtvIii9oUxELsUWqk_gw_LjWRhcwL';
         const supabaseClient = supabase.createClient(SB_URL, SB_KEY);
 
-        const gameName = sessionStorage.getItem('current_game_name') || "משחק הטריוויה הגדול";
+        // חלון ההקרנה נשאר פתוח בין משחקים, וה-sessionStorage שלו עלול להיות של המשחק הקודם: בו קוראים קודם את localStorage
+        const gameName = (IS_PROJ ? (localStorage.getItem('current_game_name') || sessionStorage.getItem('current_game_name'))
+                                  : (sessionStorage.getItem('current_game_name') || localStorage.getItem('current_game_name')))
+                         || "משחק הטריוויה הגדול";
 
         /* המוזיקה מוטמעת ישירות כאן כ-base64 כדי שהקובץ הזה יעבוד לבד, בלי תלות בקובץ שמע חיצוני */
         const BG_MUSIC_DATA_URI = 'assets/bg-music.mp3';
@@ -748,18 +751,19 @@
                 if (initDone) return;
                 initDone = true;
                 (async () => {
-                    let gameNum = "12345";
-                    // המשחק של המשתמש הזה (שני משתמשים יכולים לתת לשני משחקים אותו שם); עד 3 ניסיונות אם הרשת נופלת
+                    let gameNum = null;
+                    // קוד ישן ממשחק קודם לא יישאר: עד שהקוד של המשחק הזה נטען, אין קוד בכלל
+                    sessionStorage.removeItem('current_game_number');
+                    try { localStorage.removeItem('current_game_number'); } catch(e){}
+                    document.getElementById('op-game-name').innerText = `"${gameName}"`;
+                    document.getElementById('op-code').innerText = 'טוען קוד...';
+                    // המשחק של המשתמש הזה (שני משתמשים יכולים לתת לשני משחקים אותו שם); מנסים שוב עד שהרשת חוזרת
                     const me = sessionStorage.getItem('user_id_number') || localStorage.getItem('user_id');
-                    for (let attempt = 0; attempt < 3; attempt++) {
+                    for (let attempt = 0; !gameNum; attempt++) {
                         try {
                             let q = supabaseClient.from('active_games').select('game_number').eq('game_name', gameName);
                             if (me) q = q.eq('creator_id', me);
-                            let { data, error } = await q.order('id', { ascending: false }).limit(1).maybeSingle();
-                            if (!error && !data && me) {   // משחק ישן בלי יוצר רשום — לפי השם בלבד
-                                ({ data, error } = await supabaseClient.from('active_games').select('game_number')
-                                    .eq('game_name', gameName).order('id', { ascending: false }).limit(1).maybeSingle());
-                            }
+                            const { data, error } = await q.order('id', { ascending: false }).limit(1).maybeSingle();
                             if (error) throw error;
                             if (data && data.game_number) {
                                 gameNum = data.game_number;
@@ -767,12 +771,16 @@
                                 try { localStorage.setItem('current_game_number', gameNum); } catch(e){}  // שיתוף עם חלון ההקרנה
                                 // משחק חדש מתחיל: ההצבעה בטלפון סגורה עד שהשאלה הראשונה נפתחת (אם נשארה פתוחה מהרצה קודמת)
                                 supabaseClient.from('active_games').update({ accept_answers: false }).eq('game_number', gameNum).then(() => {}, () => {});
+                                break;
                             }
-                            break;
-                        } catch(e) { await new Promise(r => setTimeout(r, 1500)); }
+                            document.getElementById('op-code').innerText = 'המשחק לא נמצא. חזרו ל"המשחקים שלי" ונסו שוב';
+                        } catch(e) {
+                            document.getElementById('op-code').innerText = 'אין חיבור לשרת, מנסה שוב...';
+                        }
+                        await new Promise(r => setTimeout(r, Math.min(5000, 1500 + attempt * 500)));
                     }
 
-                    document.getElementById('op-game-name').innerText = `"${gameName}"`;
+                    window.klikGameCodeReady = true;
                     document.getElementById('op-code').innerText = `קוד: ${gameNum}`;
 
                     /* Send code to projection via localStorage */
@@ -786,6 +794,11 @@
 
             function beginShow() {
                 if (showStarted) return;
+                if (!window.klikGameCodeReady) {   // בלי קוד המשחק הנכון לא מתחילים (אחרת ירוץ משחק אחר)
+                    const c = document.getElementById('op-code');
+                    if (c) { c.style.color = '#ff4757'; setTimeout(() => { c.style.color = ''; }, 1500); }
+                    return;
+                }
                 showStarted = true;
                 window.klikShowStarted = true;
                 // מכאן מתחילה ההרצה: תשובות מלפני כן (חזרות קודמות של אותו משחק) לא ייספרו בתוצאות ובניקוד

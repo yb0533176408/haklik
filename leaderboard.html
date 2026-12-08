@@ -335,6 +335,9 @@
 
         let ceremonyStarted = false;   // הטקס רץ פעם אחת בלבד
         let LAST_ROWS = null;
+        // העדכון החי תלוי ב-realtime, שהסינון חוסם: אם השליפה הראשונה נכשלה או חזרה ריקה,
+        // מנסים שוב כל 3 שניות (עד 5 דקות) עד שהטקס מתחיל
+        let rendering = false, retryUntil = Date.now() + 5 * 60 * 1000;
 
         if (!GAME_NUMBER) {
             document.getElementById('game-name').innerText = 'חסר מספר משחק (?game=...)';
@@ -344,6 +347,12 @@
         }
 
         async function render() {
+            if (rendering) return;
+            rendering = true;
+            try { await renderOnce(); } finally { rendering = false; }
+            if (!ceremonyStarted && Date.now() < retryUntil) setTimeout(render, 3000);
+        }
+        async function renderOnce() {
             const { game, rows } = await computeLeaderboard(GAME_NUMBER);
             document.getElementById('game-name').innerText = game ? game.game_name : 'משחק לא נמצא';
             if (game) { CURRENT_GAME_NAME = game.game_name; try { NAMES = JSON.parse(localStorage.getItem('names:' + game.game_name) || '{}') || {}; } catch(e){ NAMES = {}; } }

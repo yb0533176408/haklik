@@ -418,7 +418,7 @@
         <div class="left-info-group">
             <div class="header-badge badge-cyan">
                 <i class="fas fa-phone-alt"></i>
-                <span>073-351-5989</span>
+                <span data-klik-phone>073-351-5989</span>
             </div>
             <div class="header-badge badge-gold">
                 <i class="fas fa-hashtag"></i>
@@ -559,8 +559,10 @@
         const supabaseClient    = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
         // חלון ההקרנה הוא חלון נפרד עם sessionStorage משלו (ריק) — נופלים חזרה ל-localStorage המשותף
-        const gameName       = sessionStorage.getItem('current_game_name') || localStorage.getItem('current_game_name') || "משחק כללי";
-        const gameNum        = sessionStorage.getItem('current_game_number') || localStorage.getItem('current_game_number');
+        // בחלון ההקרנה (שנשאר פתוח בין משחקים) localStorage עדכני יותר מ-sessionStorage
+        const pickStored     = k => IS_PROJECTION ? (localStorage.getItem(k) || sessionStorage.getItem(k)) : (sessionStorage.getItem(k) || localStorage.getItem(k));
+        const gameName       = pickStored('current_game_name') || "משחק כללי";
+        const gameNum        = pickStored('current_game_number');
         const numericGameNum = gameNum ? parseInt(gameNum) : null;
 
         document.getElementById('game-name-label').innerText  = '"' + gameName + '"';
@@ -715,7 +717,8 @@
                     req.onsuccess = e => {
                         try{
                             const db = e.target.result;
-                            const g = sessionStorage.getItem('current_game_name') || '';
+                            const g = (IS_PROJECTION ? (localStorage.getItem('current_game_name') || sessionStorage.getItem('current_game_name'))
+                                                     : (sessionStorage.getItem('current_game_name') || localStorage.getItem('current_game_name'))) || '';
                             const r2 = db.transaction('h').objectStore('h').get('f:' + g);
                             r2.onsuccess = () => res(r2.result || null);
                             r2.onerror   = () => res(null);
@@ -824,7 +827,17 @@
 
         /* מפעיל שאלה חדשה: מגדיר current_question ל-id האמיתי + expires_at (דרך game-core),
            מציג אותה, ומשדר לחלון ההקרנה. זהו התיקון שמחליף את ה-100 הקבוע. */
+        // רענון של חלון המפעיל ממשיך מהשאלה שבה עצרנו (באותה הרצה), ולא חוזר לשאלה הראשונה
+        function runKey() { try { return localStorage.getItem('klik_run_start:' + numericGameNum) || ''; } catch (e) { return ''; } }
+        function saveProgress(i) { try { if (!IS_PROJECTION) sessionStorage.setItem('klik_qidx:' + numericGameNum, JSON.stringify({ run: runKey(), i })); } catch (e) {} }
+        function savedProgress() {
+            try {
+                const s = JSON.parse(sessionStorage.getItem('klik_qidx:' + numericGameNum) || 'null');
+                return (s && s.run && s.run === runKey() && Number.isInteger(s.i)) ? s.i : 0;
+            } catch (e) { return 0; }
+        }
         async function goToQuestion(i) {
+            saveProgress(i);
             qIndex = i;
             currentQ = questions[i];
             pageState = 'live';
@@ -1128,6 +1141,8 @@
                 const dir = await getDirHandle(); if (!dir) return;
                 const fh = await dir.getFileHandle(name);
                 const file = await fh.getFile();
+                // חלון ההקרנה אולי נפתח מחדש (כפתור "פתח הקרנה"): מאתרים אותו לפי השם בכל שליחה
+                if (!projWin || projWin.closed) { try { const w = window.open('', 'projection_window'); if (w && w.location.href !== 'about:blank') projWin = w; else if (w) w.close(); } catch (_) {} }
                 if (projWin && !projWin.closed) projWin.postMessage({ __clk: 'vidfile', file }, '*');
             } catch (e) {}
         }
@@ -1267,7 +1282,16 @@
                 if (!numericGameNum) return;
                 // טוען את השאלות האמיתיות של המשחק (לפי game_number -> game_name + creator)
                 const game = await getGameByNumber(numericGameNum);
-                if (game) {
+                if (!game) {
+                    // כשל טעינה (רשת, או התחברות שפגה) לא ייראה כמו "אין שאלות"
+                    const me = window.KlikAuth ? await KlikAuth.verify() : undefined;
+                    document.getElementById('instruction-card').innerHTML =
+                        '<span class="ornament">✦ ✦ ✦</span><h1>לא הצלחנו לטעון את המשחק</h1><p>' +
+                        (me === null ? 'ההתחברות פגה. יש להתחבר מחדש ולהפעיל את המשחק שוב.' : 'בדקו את החיבור לאינטרנט ונסו שוב.') +
+                        '</p><button type="button" onclick="location.reload()" style="margin-top:14px;padding:10px 26px;border-radius:14px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;font-size:1rem;cursor:pointer">נסה שוב</button>';
+                    return;
+                }
+                {
                     const all = await getQuestions(game.game_name, game.creator_id);
                     hasSegments = all.some(q => q.question_type === 5);   // פילוחים (מוצגים ראשונים ב-poll-screen)
                     questions   = all.filter(q => q.question_type !== 5); // החידון: שאלות שאינן פילוח
@@ -1298,7 +1322,8 @@
 
                 startPollingForAnswers();
                 requestAnimationFrame(handleCollisions);
-                await goToQuestion(0);              // מפעיל את השאלה הראשונה (current_question = id אמיתי)
+                // מפעיל את השאלה הראשונה (current_question = id אמיתי), או את זו שבה עצרנו לפני רענון
+                await goToQuestion(Math.max(0, Math.min(savedProgress(), questions.length - 1)));
             } catch(err){ console.error("שגיאה:", err.message); }
         }
 
@@ -1334,12 +1359,16 @@
             // בלי לחשוף איזו אופציה נלחצה: צובעים את כל הבועה ירוק (נכון) או אדום (שגוי),
             // לפי השוואת cleanAnswer(choice) === cleanAnswer(currentQ.correct_answer).
             const isCorrect = currentQ && cleanAnswer(choice) === cleanAnswer(currentQ.correct_answer);
+            // שאלה בלי תשובה נכונה (סקר): צבע ניטרלי, לא אדום כאילו כולם טעו
+            const noRight = !currentQ || currentQ.correct_answer == null || !isScoreable(currentQ.question_type);
             const CORRECT_BG = 'linear-gradient(145deg,rgba(85,239,196,0.9),rgba(0,184,148,0.72))';
             const WRONG_BG   = 'linear-gradient(145deg,rgba(255,107,118,0.9),rgba(192,57,43,0.72))';
+            const NEUTRAL_BG = 'linear-gradient(145deg,rgba(116,185,255,0.9),rgba(9,132,227,0.72))';
             const CORRECT_GLOW = 'rgba(46,213,115,0.6)';
             const WRONG_GLOW   = 'rgba(255,71,87,0.6)';
-            bubble.style.background = isCorrect ? CORRECT_BG : WRONG_BG;
-            bubble.style.boxShadow  = '0 16px 40px rgba(0,0,0,0.4), 0 0 28px '+(isCorrect?CORRECT_GLOW:WRONG_GLOW)+', inset 0 1px 0 rgba(255,255,255,0.5)';
+            const NEUTRAL_GLOW = 'rgba(0,168,255,0.6)';
+            bubble.style.background = noRight ? NEUTRAL_BG : isCorrect ? CORRECT_BG : WRONG_BG;
+            bubble.style.boxShadow  = '0 16px 40px rgba(0,0,0,0.4), 0 0 28px '+(noRight?NEUTRAL_GLOW:isCorrect?CORRECT_GLOW:WRONG_GLOW)+', inset 0 1px 0 rgba(255,255,255,0.5)';
             const cleanPhone = nameFor(phone);
             // מציגים רק את השם — ללא באדג' של מספר האופציה שנלחצה
             bubble.innerHTML = '<span class="phone"><i class="fas fa-mobile-alt"></i>'+cleanPhone+'</span>';
@@ -1383,7 +1412,8 @@
             rows.innerHTML = fast5.slice(0,5).map((f,i)=>{
                 // צובעים את השם ירוק/אדום לפי נכונות — בלי לחשוף את מספר האופציה
                 const isCorrect = currentQ && cleanAnswer(f.choice) === cleanAnswer(currentQ.correct_answer);
-                const nameColor = isCorrect ? '#2ed573' : '#ff6b81';
+                const noRight = !currentQ || currentQ.correct_answer == null || !isScoreable(currentQ.question_type);
+                const nameColor = noRight ? '#74b9ff' : isCorrect ? '#2ed573' : '#ff6b81';
                 return '<div class="f5-row"><span class="f5-rank">'+(i+1)+'</span>'+
                        '<span class="f5-name" style="color:'+nameColor+'">'+nameFor(f.phone)+'</span></div>';
             }).join('');
@@ -1477,7 +1507,8 @@
             const counts = optNums.map(n=>deduped.filter(r=>cleanAnswer(r.answer_chosen)===n).length);
             const total  = deduped.length || 1;
             // התשובה הנכונה מסומנת ב-✓ בתווית (זה חידון!)
-            const labels = optNums.map(n=>`${n}. ${esc(String(q['ans'+n]))}${reveal===n?' ✓':''}`);
+            // התוויות מצוירות על canvas (לא HTML) — בלי esc, אחרת רמב"ם היה מוצג כ-רמב&quot;ם
+            const labels = optNums.map(n=>`${n}. ${String(q['ans'+n])}${reveal===n?' ✓':''}`);
             const colorsA = optNums.map(n=>OPT_COLORS_ALPHA[n-1]);
             const colors  = optNums.map(n=>OPT_COLORS[n-1]);
             const pctVals = counts.map(c=>parseFloat(((c/total)*100).toFixed(1)));
@@ -1687,20 +1718,24 @@
         }
 
         /* חשיפה אוטומטית כשהספירה מגיעה ל-0 — אותו מסלול כמו Enter במצב live */
+        let revealing = false;   // Enter סמוך לסוף הזמן לא יחשוף את התוצאות פעמיים
         async function autoRevealResults() {
-            if (pageState !== 'live') return;
-            stopQuestionCountdown();
-            const hud = document.getElementById('hud-text');
-            if (hud) hud.innerText = 'מעבד תשובות...';
-            if (numericGameNum) {
-                try {
-                    await supabaseClient.from('active_games')
-                        .update({ is_active: false, current_question: null, accept_answers: false })
-                        .eq('game_number', numericGameNum);
-                } catch(e){}
-            }
-            await fetchAndShowResults();
-            updateHUD();
+            if (pageState !== 'live' || revealing) return;
+            revealing = true;
+            try {
+                stopQuestionCountdown();
+                const hud = document.getElementById('hud-text');
+                if (hud) hud.innerText = 'מעבד תשובות...';
+                if (numericGameNum) {
+                    try {
+                        await supabaseClient.from('active_games')
+                            .update({ is_active: false, current_question: null, accept_answers: false })
+                            .eq('game_number', numericGameNum);
+                    } catch(e){}
+                }
+                await fetchAndShowResults();
+                updateHUD();
+            } finally { revealing = false; }
         }
 
         /* ===== FETCH & SHOW RESULTS (operator) ===== */
@@ -2273,16 +2308,7 @@
             /* ── LIVE state ── */
             if (pageState === 'live' && event.key === 'Enter') {
                 event.preventDefault();
-                document.getElementById('hud-text').innerText = 'מעבד תשובות...';
-                if (numericGameNum) {
-                    try {
-                        await supabaseClient.from('active_games')
-                            .update({ is_active: false, current_question: null, accept_answers: false })
-                            .eq('game_number', numericGameNum);
-                    } catch(e){}
-                }
-                await fetchAndShowResults();
-                updateHUD();
+                await autoRevealResults();   // אותו מסלול כמו סוף הזמן (ומוגן מפני ריצה כפולה)
             }
         }
 

@@ -606,6 +606,13 @@
                     if (correctAnswer === null || correctAnswer < 1 || correctAnswer > 6 || answers[correctAnswer - 1] === null) { skipped++; return; }
                 }
 
+                // בלי "חור" באמצע (תשובה 3 ריקה ו-4 מלאה): מצופפים ומעדכנים את מספר התשובה הנכונה,
+                // אחרת המספור על המסך ובטלפון לא תאם את התשובה הנכונה השמורה
+                const packed = answers.filter(a => a !== null);
+                if (correctAnswer !== null) correctAnswer = answers.slice(0, correctAnswer).filter(a => a !== null).length;
+                while (packed.length < 6) packed.push(null);
+                answers.splice(0, 6, ...packed);
+
                 const parsedTimer = parseInt(row['זמן (שניות)'], 10);
                 const timerSeconds = isNaN(parsedTimer) ? 30 : Math.min(600, Math.max(5, parsedTimer));
 

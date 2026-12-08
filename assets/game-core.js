@@ -117,15 +117,35 @@ async function getQuestions(gameName, creatorId) {
  * current_question ל-game_answers.question_number, ולכן מכאן והלאה
  * כל תשובה מתויגת לשאלה הנכונה.
  */
+/* שעון השרת: זמן התשובה נרשם לפי השרת (now()), לכן גם זמן ההתחלה של השאלה צריך להיות לפי השרת.
+   אחרת מחשב ששעונו מקדים היה שולל את בונוס המהירות מהעונים הראשונים. */
+let serverClockOffset = 0;
+(async () => {
+  try {
+    const t0 = Date.now();
+    const { data } = await sb.rpc('klik_now');
+    const t1 = Date.now();
+    const off = data ? new Date(data).getTime() - (t0 + t1) / 2 : NaN;
+    if (Number.isFinite(off) && Math.abs(off) < 6 * 3600 * 1000) serverClockOffset = off;
+  } catch (e) {}
+})();
+function serverNow() { return Date.now() + serverClockOffset; }
+
+/* רשימת התשובות לטלפון (בלי ריקות; השמירה ב-create-game כבר לא מאפשרת "חור" באמצע) */
+function optionsKeepingPositions(question) {
+  return [question.ans1, question.ans2, question.ans3, question.ans4, question.ans5, question.ans6]
+    .filter(a => a != null && String(a).trim() !== '');
+}
+
 async function activateQuestion(gameNumber, question) {
-  const now = Date.now();
+  const now = serverNow();
   const expiresAt = new Date(now + (question.timer_seconds || 30) * 1000).toISOString();
-  await sb.from('game_questions').update({ expires_at: expiresAt }).eq('id', question.id);
   // כותבים את תוכן השאלה ישירות ל-active_games (דה-נורמליזציה) כדי שגשר הטלפוניה (Cloudflare→ימות)
   // יקרא הכל בשליפה אחת: q_seq משתנה בכל הפעלה (זיהוי "שאלה חדשה"), accept_answers=true = ההצבעה פתוחה.
-  const options = [question.ans1, question.ans2, question.ans3, question.ans4, question.ans5, question.ans6]
-    .filter(a => a != null && String(a).trim() !== '');
-  await sb.from('active_games').update({
+  // שתי הכתיבות במקביל: ברשת איטית ההמתנה לראשונה הייתה "אוכלת" שניות מבונוס המהירות.
+  const options = optionsKeepingPositions(question);
+  const qWrite = sb.from('game_questions').update({ expires_at: expiresAt }).eq('id', question.id);
+  const gWrite = sb.from('active_games').update({
     current_question: question.id,
     is_active: true,
     q_seq: now,
@@ -137,6 +157,7 @@ async function activateQuestion(gameNumber, question) {
     q_expires_at: expiresAt,
     accept_answers: true
   }).eq('game_number', gameNumber);
+  await Promise.all([qWrite, gWrite]);
   return expiresAt;
 }
 
@@ -151,9 +172,8 @@ async function closeLiveAnswers(gameNumber, alsoClearQuestion) {
    (מסך החידון משתמש ב-activateQuestion שכולל גם עדכון expires_at ב-game_questions). */
 async function writeLiveQuestionState(gameNumber, question) {
   if (!question) return;
-  const now = Date.now();
-  const options = [question.ans1, question.ans2, question.ans3, question.ans4, question.ans5, question.ans6]
-    .filter(a => a != null && String(a).trim() !== '');
+  const now = serverNow();
+  const options = optionsKeepingPositions(question);
   const expiresAt = question.expires_at
     || (question.timer_seconds ? new Date(now + question.timer_seconds * 1000).toISOString() : null);
   try {
@@ -213,7 +233,8 @@ async function computeLeaderboard(gameNumber) {
       if (q.expires_at && a.answered_at) {
         // התחלת השאלה = expires_at פחות משך הטיימר; elapsed = הזמן מההתחלה עד התשובה (בשניות).
         const start = new Date(q.expires_at).getTime() - (q.timer_seconds || 30) * 1000;
-        const rawElapsed = (new Date(a.answered_at).getTime() - start) / 1000;
+        let rawElapsed = (new Date(a.answered_at).getTime() - start) / 1000;
+        if (rawElapsed < 0 && rawElapsed > -3) rawElapsed = 0;   // הפרש שעונים קטן — לא "תשובה מהפעלה קודמת"
         if (rawElapsed >= 0) p.time += rawElapsed;   // לשבירת שוויון: מי שענה נכון מהר יותר
         if (rawElapsed < 0) {
           // התשובה קדמה להפעלה הנוכחית (השאלה הופעלה מחדש והוגדר expires_at חדש) —
@@ -281,7 +302,10 @@ function liveAnswers(gameNumber, opts) {
   } catch (e) {}
 
   // (2) Polling fallback
+  let inFlight = false;   // ברשת איטית: לא שולחים בקשה חדשה כשהקודמת עוד בדרך (אחרת הן נערמות)
   const poll = setInterval(async () => {
+    if (inFlight) return;
+    inFlight = true;
     try {
       const { data } = await sb.from('game_answers').select('*')
         .eq('game_number', gameNumber).gt('answered_at', lastChecked)
@@ -290,7 +314,7 @@ function liveAnswers(gameNumber, opts) {
         lastChecked = data[data.length - 1].answered_at;
         data.forEach(handle);
       }
-    } catch (e) {}
+    } catch (e) {} finally { inFlight = false; }
   }, opts.pollMs || 1000);
 
   return {

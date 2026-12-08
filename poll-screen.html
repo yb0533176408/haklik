@@ -262,7 +262,7 @@
         <div class="left-info-group">
             <div class="header-badge badge-cyan">
                 <i class="fas fa-phone-alt"></i>
-                <span>073-351-5989</span>
+                <span data-klik-phone>073-351-5989</span>
             </div>
             <div class="header-badge" style="border-color:rgba(212,175,55,0.5);">
                 <i class="fas fa-hashtag" style="color:var(--gold-light);filter:drop-shadow(0 0 5px rgba(212,175,55,0.7));"></i>
@@ -679,7 +679,7 @@
         opts.forEach((txt,i)=>{
             const d=document.createElement('div');
             d.className=`seg-option opt-${i+1}`;
-            d.innerHTML=`<strong>${i+1}.</strong> ${txt}`;
+            d.innerHTML=`<strong>${i+1}.</strong> ${esc(txt)}`;
             optEls.appendChild(d);
         });
         startSegmentTimer(seg.timer_seconds||30);
@@ -756,12 +756,16 @@
 
     async function autoEndVoting() {
         if(pageState!=='live') return;
+        pageState='ending';   // Enter סמוך לסוף הזמן לא יריץ את הסיום פעמיים
         clearTimerAll();
+        stopQuestionCountdown();
         if(pollingInterval){clearInterval(pollingInterval);pollingInterval=null;}
         const seg=segments[segIdx];
+        // סוגרים את ההצבעה מיד, במקביל לשליפת התוצאות
+        sb.from('active_games').update({is_active:false,current_question:null,accept_answers:false}).eq('game_number',numericGameNum).then(()=>{},()=>{});
         const deduped=await fetchResults(seg);
-        try{await sb.from('active_games').update({is_active:false,current_question:null,accept_answers:false}).eq('game_number',numericGameNum);}catch(e){}
-        if(segIdx<4) await saveSegmentAnswers(seg,segIdx,deduped);
+        // שמירת הפילוח ברקע: לא מעכבת את הצגת התוצאות
+        if(segIdx<4) saveSegmentAnswers(seg,segIdx,deduped).catch(()=>{});
         buildResultsUI(seg,deduped,segIdx);
         updateHUD();
     }
@@ -846,8 +850,10 @@
         }catch(e){}
 
         // (2) Polling fallback
+        let inFlight=false;   // ברשת איטית לא שולחים בקשה חדשה כשהקודמת עוד בדרך
         pollingInterval=setInterval(async()=>{
-            if(pageState!=='live') return;
+            if(pageState!=='live'||inFlight) return;
+            inFlight=true;
             try{
                 const {data}=await sb.from('game_answers').select('*')
                     .eq('game_number',numericGameNum).eq('question_number',questionId)
@@ -856,7 +862,7 @@
                     lastChecked=data[data.length-1].answered_at;
                     data.forEach(handle);
                 }
-            }catch(e){}
+            }catch(e){}finally{inFlight=false;}
         },1000);
     }
 
@@ -912,15 +918,11 @@
     /* ===== SAVE TO game_participants ===== */
     async function saveSegmentAnswers(seg,slotIdx,deduped){
         const qCol=`segment_q${slotIdx+1}`,aCol=`segment_a${slotIdx+1}`;
-        for(const row of deduped){
-            const phone=row.phone_number; if(!phone) continue;
-            try{
-                await sb.from('game_participants').upsert(
-                    {game_number:numericGameNum,phone_number:phone,[qCol]:seg.id,[aCol]:parseInt(row.answer_chosen)},
-                    {onConflict:'game_number,phone_number'}
-                );
-            }catch(e){}
-        }
+        // בקשה אחת לכל המצביעים (קודם: בקשה לכל מצביע, אחת אחרי השנייה)
+        const rows=deduped.filter(r=>r.phone_number).map(r=>(
+            {game_number:numericGameNum,phone_number:r.phone_number,[qCol]:seg.id,[aCol]:parseInt(r.answer_chosen)}));
+        if(!rows.length) return;
+        try{ await sb.from('game_participants').upsert(rows,{onConflict:'game_number,phone_number'}); }catch(e){}
     }
 
     /* ===== DETAIL LIST ===== */
@@ -935,7 +937,7 @@
                 const c=parseInt(r.answer_chosen);
                 const ph=nameFor(r.phone_number);
                 const optTxt=[seg.ans1,seg.ans2,seg.ans3,seg.ans4,seg.ans5,seg.ans6][c-1]||'';
-                return `<div class="detail-row"><div class="detail-badge" style="background:${BADGE_BG[c]||'rgba(255,255,255,0.2)'};color:${BADGE_CLR[c]||'#fff'}">${c||'?'}</div><div class="detail-phone">${ph}</div><div class="detail-opt">${optTxt}</div></div>`;
+                return `<div class="detail-row"><div class="detail-badge" style="background:${BADGE_BG[c]||'rgba(255,255,255,0.2)'};color:${BADGE_CLR[c]||'#fff'}">${c||'?'}</div><div class="detail-phone">${ph}</div><div class="detail-opt">${esc(optTxt)}</div></div>`;
             }).join('');
         }
         const html=buildRows(sorted);
@@ -1343,7 +1345,7 @@
         opts.forEach((txt,i)=>{
             const d=document.createElement('div');
             d.className=`seg-option opt-${i+1}`;
-            d.innerHTML=`<strong>${i+1}.</strong> ${txt}`;
+            d.innerHTML=`<strong>${i+1}.</strong> ${esc(txt)}`;
             optEls.appendChild(d);
         });
     }
@@ -1446,14 +1448,7 @@
         /* LIVE */
         if(pageState==='live'&&event.key==='Enter'){
             event.preventDefault();
-            if(timerInterval){clearInterval(timerInterval);timerInterval=null;}
-            if(pollingInterval){clearInterval(pollingInterval);pollingInterval=null;}
-            const seg=segments[segIdx];
-            const deduped=await fetchResults(seg);
-            try{ await sb.from('active_games').update({is_active:false,current_question:null,accept_answers:false}).eq('game_number',numericGameNum); }catch(e){}
-            if(segIdx<4) await saveSegmentAnswers(seg,segIdx,deduped);
-            buildResultsUI(seg,deduped,segIdx);
-            updateHUD();
+            await autoEndVoting();   // אותו מסלול כמו סוף הזמן (ומוגן מפני ריצה כפולה)
         }
         } finally { _handlingKey=false; }
     });

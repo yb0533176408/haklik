@@ -419,7 +419,7 @@
       try { w = window.open("", "projection_window", "width=" + screen.width + ",height=" + screen.height + ",left=0,top=0"); } catch (e) {}
       if (!w) return;
       let alive = false;
-      try { alive = /projection\.html/.test(w.location.href); } catch (e) {}
+      try { alive = /\/projection(\.html)?([?#]|$)/.test(w.location.href); } catch (e) {}
       if (alive) w.focus(); else w.location.href = "projection.html";
     });
     const main = bar.querySelector(".kn-main"), label = main.querySelector("span");
@@ -451,6 +451,10 @@
     setInterval(refresh, 250);
   }
   const pressEnter = () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+
+  // מספר הקו מופיע בכמה מסכים: מקור אחד בלבד (BRAND.phone)
+  const fillPhone = () => document.querySelectorAll("[data-klik-phone]").forEach(el => { el.textContent = BRAND.phone; });
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fillPhone); else fillPhone();
 
   window.Klik = { BRAND, PROJECTION, background, logoIntro, logoURL, winner, thanks, closeScreen, editThanks, thanksData, nextStep, pressEnter, fontReady };
 })();

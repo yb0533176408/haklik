@@ -113,19 +113,17 @@
 
                 setStatus('loading', 'יוצר משחק פעיל...', true);
                 // מספר משחק בן 5 ספרות שלא תפוס (הקהל מקיש אותו בטלפון)
+                // השרת דוחה מספר תפוס (אינדקס ייחודי), ואז מגרילים מספר אחר
                 let gameNumber = null;
                 for (let i = 0; i < 8 && !gameNumber; i++) {
                     const n = Math.floor(10000 + Math.random() * 90000);
-                    const { data, error } = await supabaseClient.from('active_games').select('id').eq('game_number', n).limit(1);
-                    if (error) throw error;
-                    if (!data || !data.length) gameNumber = n;
+                    const { error: insertError } = await supabaseClient.from('active_games').insert([{
+                        game_name: name, game_number: n, is_active: false, current_question: null, creator_id: userId
+                    }]);
+                    if (!insertError) { gameNumber = n; break; }
+                    if (insertError.code !== '23505') throw insertError;   // 23505 = המספר תפוס
                 }
                 if (!gameNumber) throw new Error('לא נמצא מספר משחק פנוי, נסו שוב');
-
-                const { error: insertError } = await supabaseClient.from('active_games').insert([{
-                    game_name: name, game_number: gameNumber, is_active: false, current_question: null, creator_id: userId
-                }]);
-                if (insertError) throw insertError;
 
                 // הצלחה - שומרים בזיכרון ועוברים לדף הניהול (גם ב-localStorage לשיתוף עם חלון ההקרנה)
                 sessionStorage.setItem('current_game_name', name);

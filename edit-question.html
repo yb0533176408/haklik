@@ -589,6 +589,7 @@
                 timer_seconds: Math.min(600, Math.max(5, parseInt(document.getElementById('q-t').value) || 30))
             };
 
+            KlikAuth.packAnswers(updates);   // בלי תשובה ריקה באמצע
             const { error } = await supabaseClient.from('game_questions').update(updates).eq('id', qId);
             if (error) throw error;
             window.location.href = 'create-game.html';

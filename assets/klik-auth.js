@@ -55,7 +55,22 @@
         return me;
       }, function () { return undefined; });   // undefined = לא ידוע (תקלת רשת)
     },
-    rpc: rpc
+    rpc: rpc,
+    /* שאלה בלי "חור" באמצע (תשובה 3 ריקה ו-4 מלאה): מצופפים את התשובות ומעדכנים את מספר הנכונה.
+       אחרת המספור על המסך ובטלפון לא תאם את התשובה הנכונה השמורה. משנה את האובייקט ומחזיר אותו. */
+    packAnswers: function (q) {
+      if (!q) return q;
+      var keys = ['ans1', 'ans2', 'ans3', 'ans4', 'ans5', 'ans6'];
+      if (!keys.some(function (k) { return k in q; })) return q;
+      var vals = keys.map(function (k) { var v = q[k]; return (v == null || String(v).trim() === '') ? null : v; });
+      var packed = vals.filter(function (v) { return v !== null; });
+      var ca = parseInt(q.correct_answer, 10);
+      if (!isNaN(ca) && ca >= 1 && ca <= 6 && vals[ca - 1] !== null) {
+        q.correct_answer = vals.slice(0, ca).filter(function (v) { return v !== null; }).length;
+      }
+      keys.forEach(function (k, i) { q[k] = i < packed.length ? packed[i] : null; });
+      return q;
+    }
   };
   window.KlikAuth = KlikAuth;
 

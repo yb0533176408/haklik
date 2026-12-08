@@ -174,7 +174,8 @@
                     order_index: nextIndex // המיקום שחושב אוטומטית
                 };
 
-                const { error } = await supabaseClient.from('game_questions').insert([questionData]);
+                KlikAuth.packAnswers(questionData);   // בלי תשובה ריקה באמצע
+            const { error } = await supabaseClient.from('game_questions').insert([questionData]);
 
                 if (error) throw error;
                 window.location.href = 'create-game.html';

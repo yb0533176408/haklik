@@ -239,9 +239,15 @@
         }
     }
 
-    document.getElementById('user-pass').addEventListener('input', e => {
-        document.getElementById('curpass-group').style.display = e.target.value ? '' : 'none';
-    });
+    // סיסמה חדשה או מייל חדש דורשים את הסיסמה הנוכחית (המייל משמש לשחזור סיסמה)
+    const emailChanged = () => !!currentUserData &&
+        document.getElementById('user-email').value.trim().toLowerCase() !== String(currentUserData.email || '').toLowerCase();
+    const syncCurPass = () => {
+        document.getElementById('curpass-group').style.display =
+            (document.getElementById('user-pass').value || emailChanged()) ? '' : 'none';
+    };
+    document.getElementById('user-pass').addEventListener('input', syncCurPass);
+    document.getElementById('user-email').addEventListener('input', syncCurPass);
 
     document.getElementById('edit-form').onsubmit = async (e) => {
         e.preventDefault();
@@ -257,15 +263,17 @@
             return;
         }
         const curPass = document.getElementById('user-curpass').value.trim();
-        if (newPass && !curPass) {
-            showToast("כדי להחליף סיסמה יש להזין גם את הסיסמה הנוכחית", false);
+        const needCur = newPass || emailChanged();
+        if (needCur && !curPass) {
+            showToast(newPass ? "כדי להחליף סיסמה יש להזין גם את הסיסמה הנוכחית"
+                              : "כדי לשנות מייל יש להזין את הסיסמה הנוכחית", false);
             document.getElementById('curpass-group').style.display = '';
             btn.disabled = false;
             btn.innerText = "שמור שינויים";
             return;
         }
         const newHashed = newPass ? await sha256Hex(newPass + ':' + currentUserId) : null;
-        const curHashed = newPass ? await sha256Hex(curPass + ':' + currentUserId) : null;
+        const curHashed = needCur ? await sha256Hex(curPass + ':' + currentUserId) : null;
 
         // עדכון דרך פונקציית שרת — סיסמה null = לא לשנות את הקיימת; החלפה דורשת את הסיסמה הנוכחית
         const { data: st, error } = await supabaseClient.rpc('klik_profile_update', {
