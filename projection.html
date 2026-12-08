@@ -29,7 +29,7 @@
             let url = 'operator-lobby.html?mode=projection';
             try{
                 const p = JSON.parse(localStorage.getItem('klik_proj_page') || 'null');
-                if (p && Date.now() - p.ts < 60000 && /^(operator-lobby|poll-screen|game-live|leaderboard)\.html\?[^:]*mode=projection$/.test(p.url)) url = p.url;
+                if (p && Date.now() - p.ts < 60000 && /^(operator-lobby|poll-screen|game-live|leaderboard)(\.html)?\?[^:]*mode=projection$/.test(p.url)) url = p.url;
             }catch(e){}
             document.getElementById('screen').src = url;
         })();

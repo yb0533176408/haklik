@@ -408,7 +408,10 @@
       <button type="button" class="kn-side kn-proj" tabindex="-1" title="פותח מחדש את חלון ההקרנה, על המסך שבו המשחק נמצא עכשיו">🖥 פתח הקרנה</button>`;
     document.body.appendChild(bar);
     // איפה ההקרנה צריכה להיות עכשיו: אם חלון ההקרנה נסגר או נטען מחדש, הוא חוזר לדף הנוכחי ולא ללובי
-    const projUrl = location.pathname.split("/").pop() + (location.search ? location.search + "&" : "?") + "mode=projection";
+    // באתר (Cloudflare Pages) הכתובת היא בלי ‎.html (game-live במקום game-live.html) — משלימים, כדי שההקרנה תזהה את הדף
+    let projPage = location.pathname.split("/").pop() || "index.html";
+    if (!/\.html$/.test(projPage)) projPage += ".html";
+    const projUrl = projPage + (location.search ? location.search + "&" : "?") + "mode=projection";
     const beat = () => { try { localStorage.setItem("klik_proj_page", JSON.stringify({ url: projUrl, ts: Date.now() })); } catch (e) {} };
     beat(); setInterval(beat, 10000);
     bar.querySelector(".kn-proj").addEventListener("click", () => {
