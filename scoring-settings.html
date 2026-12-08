@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" class="ka ka-scoring-settings">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>הגדרות ניקוד - הקליק המנצח</title>
+    <script src="assets/vendor/supabase.js"></script>
+    <script src="assets/klik-auth.js"></script>
+    <script src="assets/site-common.js"></script>
+    <script>requireLogin();   /* דף למשתמש מחובר בלבד */</script>
+    <link rel="stylesheet" href="assets/vendor/fa.css">
+    <style>
+        :root {
+            --accent: #23a6d5;
+            --glass: rgba(255, 255, 255, 0.15);
+            --bg-gradient: linear-gradient(-45deg, #ee7752, #e73c7e, #23a6d5, #23d5ab);
+        }
+
+        body {
+            margin: 0; font-family: 'Segoe UI', sans-serif;
+            background: var(--bg-gradient); background-size: 400% 400%; animation: gradient 15s ease infinite;
+            color: white; display: flex; justify-content: center; align-items: center; min-height: 100vh; overflow-x: hidden;
+        }
+
+        @keyframes gradient { 0% {background-position: 0% 50%;} 50% {background-position: 100% 50%;} 100% {background-position: 0% 50%;} }
+
+        #bubbles-container { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+        .bubble { position: absolute; bottom: -100px; background: rgba(255, 255, 255, 0.1); border-radius: 50%; animation: rise infinite linear; }
+        @keyframes rise { from { transform: translateY(0); opacity: 0.5; } to { transform: translateY(-120vh); opacity: 0; } }
+
+        .container {
+            position: relative; z-index: 1; width: 100%; max-width: 600px;
+            background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(15px);
+            padding: 40px; border-radius: 25px; border: 1px solid rgba(255,255,255,0.2);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3); margin: 20px;
+        }
+
+        h2 { text-align: center; margin-bottom: 10px; }
+        .game-name { text-align: center; opacity: 0.85; margin-bottom: 25px; font-size: 0.95rem; }
+        label { display: block; margin-top: 15px; font-weight: bold; }
+
+        input[type="number"] {
+            width: 100%; padding: 12px; margin-top: 8px; border-radius: 10px;
+            border: 1px solid rgba(255,255,255,0.3); background: rgba(0,0,0,0.2);
+            color: white; font-size: 1rem; box-sizing: border-box; outline: none;
+        }
+
+        .section-title { margin-top: 30px; font-weight: bold; font-size: 1.1rem; border-bottom: 1px solid rgba(255,255,255,0.2); padding-bottom: 8px; }
+
+        .tier-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+        .tier-row span { white-space: nowrap; }
+        .tier-row input[type="number"] { width: 70px; margin-top: 0; padding: 8px; text-align: center; }
+        .btn-remove {
+            background: rgba(231, 60, 126, 0.4); color: white; border: none; border-radius: 8px;
+            padding: 8px 10px; cursor: pointer; font-size: 1rem; transition: 0.3s; margin-right: auto;
+        }
+        .btn-remove:hover { background: rgba(231, 60, 126, 0.7); }
+
+        .btn { cursor: pointer; border: none; border-radius: 10px; transition: 0.3s; font-weight: bold; margin-top: 20px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+        .btn-add { background: rgba(255,255,255,0.2); color: white; padding: 10px; width: 100%; }
+        .btn-add:hover { background: rgba(255,255,255,0.3); }
+        .btn-save { background: white; color: #e73c7e; padding: 15px; width: 100%; font-size: 1.1rem; }
+        .btn-save:hover { transform: scale(1.02); }
+
+        .success-msg { display: none; text-align: center; margin-top: 15px; padding: 12px; border-radius: 10px; background: rgba(35, 213, 171, 0.35); font-weight: bold; }
+
+        .back-link { display: block; text-align: center; margin-top: 20px; color: white; text-decoration: none; opacity: 0.7; }
+    </style>
+    <link rel="stylesheet" href="assets/klik-admin.css">
+</head>
+<body>
+
+    <div id="bubbles-container"></div>
+
+    <div class="container">
+        <h2><i class="fas fa-star"></i> הגדרות ניקוד</h2>
+        <div class="game-name" id="game-name-label"></div>
+
+        <label>נקודות לתשובה נכונה:</label>
+        <input type="number" id="correct-points" min="0" value="10">
+
+        <div class="section-title"><i class="fas fa-bolt"></i> בונוס מהירות</div>
+
+        <div id="tiers-list"></div>
+
+        <button class="btn btn-add" onclick="addTier()">
+            ➕ הוסף כלל
+        </button>
+
+        <button class="btn btn-save" onclick="saveScoring()">
+            💾 שמור
+        </button>
+
+        <div class="success-msg" id="success-msg">✔ ההגדרות נשמרו בהצלחה!</div>
+
+        <a href="create-game.html" class="back-link">חזרה</a>
+    </div>
+
+    <script>
+        // ברירות מחדל לחוזה הנתונים שקורא game-core.js
+        const DEFAULTS = {
+            correctPoints: 10,
+            speedTiers: [
+                { withinSeconds: 5,  bonus: 3 },
+                { withinSeconds: 10, bonus: 2 },
+                { withinSeconds: 15, bonus: 1 }
+            ]
+        };
+
+        const gameName = sessionStorage.getItem('current_game_name') || '';
+
+        // מפתח האחסון לפי החוזה: 'scoring:' + שם המשחק
+        function scoringKey() { return 'scoring:' + gameName; }
+
+        // טעינת הגדרות קיימות: לפי המשחק -> ברירת מחדל שמורה -> ברירת מחדל מובנית
+        function loadConfig() {
+            let raw = localStorage.getItem(scoringKey());
+            if (!raw) raw = localStorage.getItem('scoring:__default__');
+            if (raw) {
+                try {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object') {
+                        return {
+                            correctPoints: (typeof parsed.correctPoints === 'number') ? parsed.correctPoints : DEFAULTS.correctPoints,
+                            speedTiers: Array.isArray(parsed.speedTiers) ? parsed.speedTiers : DEFAULTS.speedTiers.slice()
+                        };
+                    }
+                } catch (e) { /* נופל לברירת מחדל */ }
+            }
+            return { correctPoints: DEFAULTS.correctPoints, speedTiers: DEFAULTS.speedTiers.map(t => ({ ...t })) };
+        }
+
+        function addTier(withinSeconds, bonus) {
+            const row = document.createElement('div');
+            row.className = 'tier-row';
+            const secVal = (typeof withinSeconds === 'number') ? withinSeconds : '';
+            const bonusVal = (typeof bonus === 'number') ? bonus : '';
+            row.innerHTML =
+                '<span>ענה תוך</span>' +
+                '<input type="number" class="tier-seconds" min="1" value="' + secVal + '">' +
+                '<span>שניות ← +</span>' +
+                '<input type="number" class="tier-bonus" min="0" value="' + bonusVal + '">' +
+                '<span>נקודות</span>' +
+                '<button type="button" class="btn-remove" onclick="this.parentElement.remove()" title="הסר">🗑</button>';
+            document.getElementById('tiers-list').appendChild(row);
+        }
+
+        function saveScoring() {
+            const correctPoints = parseInt(document.getElementById('correct-points').value, 10);
+            if (isNaN(correctPoints) || correctPoints < 0) {
+                alert('יש להזין מספר נקודות תקין (מספר חיובי) לתשובה נכונה.');
+                return;
+            }
+
+            const rows = document.querySelectorAll('#tiers-list .tier-row');
+            const speedTiers = [];
+            for (const row of rows) {
+                const secStr = row.querySelector('.tier-seconds').value;
+                const bonusStr = row.querySelector('.tier-bonus').value;
+                const within = parseInt(secStr, 10);
+                const bonus = parseInt(bonusStr, 10);
+                if (isNaN(within) || within <= 0) {
+                    alert('בכל כלל בונוס יש להזין מספר שניות חיובי.');
+                    return;
+                }
+                if (isNaN(bonus) || bonus < 0) {
+                    alert('בכל כלל בונוס יש להזין מספר נקודות תקין (0 ומעלה).');
+                    return;
+                }
+                speedTiers.push({ withinSeconds: within, bonus: bonus });
+            }
+
+            // מיון מהיר-ביותר-קודם: לפי withinSeconds בסדר עולה
+            speedTiers.sort((a, b) => a.withinSeconds - b.withinSeconds);
+
+            const config = { correctPoints: correctPoints, speedTiers: speedTiers };
+            const json = JSON.stringify(config);
+
+            // כתיבה למפתח של המשחק. ברירת המחדל נקבעת רק כשאין משחק נבחר,
+            // או בפעם הראשונה — כדי ששמירה למשחק אחד לא תשנה משחקים אחרים.
+            if (gameName) localStorage.setItem(scoringKey(), json);
+            if (!gameName || !localStorage.getItem('scoring:__default__')) localStorage.setItem('scoring:__default__', json);
+
+            const msg = document.getElementById('success-msg');
+            msg.style.display = 'block';
+            setTimeout(() => { msg.style.display = 'none'; }, 3000);
+        }
+
+        // אתחול הדף
+        (function init() {
+            document.getElementById('game-name-label').textContent =
+                gameName ? ('משחק: ' + gameName) : '(לא נבחר משחק — יישמר כברירת מחדל)';
+
+            const cfg = loadConfig();
+            document.getElementById('correct-points').value = cfg.correctPoints;
+
+            const tiers = Array.isArray(cfg.speedTiers)
+                ? cfg.speedTiers.slice().sort((a, b) => a.withinSeconds - b.withinSeconds)
+                : DEFAULTS.speedTiers;
+            for (const t of tiers) {
+                addTier(Number(t.withinSeconds), Number(t.bonus));
+            }
+        })();
+
+        createBubbles();
+    </script>
+</body>
+</html>

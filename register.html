@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" class="ka ka-register">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>הקליק המנצח - הרשמה</title>
+    <script src="assets/vendor/supabase.js"></script>
+    <script src="assets/klik-auth.js"></script>
+    <script src="assets/site-common.js"></script>
+    <style>
+        :root {
+            --glass: rgba(255, 255, 255, 0.15);
+            --glass-border: rgba(255, 255, 255, 0.25);
+            --success: #2ecc71;
+            --error: #e74c3c;
+        }
+
+        body {
+            margin: 0; font-family: 'Segoe UI', sans-serif; min-height: 100vh;
+            display: flex; justify-content: center; align-items: center;
+            color: white;
+            background: linear-gradient(-45deg, #ee7752, #e73c7e, #23a6d5, #23d5ab);
+            background-size: 400% 400%;
+            animation: gradientBG 15s ease infinite;
+            overflow: hidden;
+        }
+
+        @keyframes gradientBG {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        #bubbles-container {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        .bubble {
+            position: absolute;
+            bottom: -100px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 50%;
+            animation: rise linear infinite;
+        }
+
+        @keyframes rise { to { transform: translateY(-120vh) rotate(360deg); } }
+
+        .card {
+            background: var(--glass); backdrop-filter: blur(10px);
+            border: 1px solid var(--glass-border); padding: 30px 40px;
+            border-radius: 20px; width: 90%; max-width: 420px; text-align: center;
+        }
+
+        .form-group { margin-bottom: 15px; text-align: right; }
+        label { display: block; margin-bottom: 5px; font-size: 0.9rem; font-weight: 600; }
+        
+        input, select {
+            width: 100%; padding: 10px 15px; border-radius: 10px; border: none;
+            background: rgba(255, 255, 255, 0.9); color: #333; font-size: 1rem; outline: none; box-sizing: border-box;
+        }
+
+        .email-row { display: flex; gap: 10px; flex-direction: row-reverse; }
+        .email-row input { flex: 2; direction: ltr; }
+        .email-row select { flex: 1.5; cursor: pointer; }
+
+        .pass-container { position: relative; }
+        .toggle-pass {
+            position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+            cursor: pointer; background: none; border: none; padding: 0; display: flex;
+        }
+
+        .btn-submit {
+            width: 100%; padding: 12px; border: none; border-radius: 25px;
+            font-weight: bold; font-size: 1.1rem; cursor: pointer; color: #2c3e50; 
+            background: white; margin-top: 20px; transition: 0.3s;
+        }
+
+        .login-link-container {
+            margin-top: 20px;
+            font-size: 0.9rem;
+        }
+
+        .login-link {
+            color: white;
+            text-decoration: none;
+            font-weight: bold;
+            opacity: 0.9;
+            transition: 0.2s;
+        }
+
+        .login-link:hover {
+            opacity: 1;
+            text-decoration: underline;
+        }
+
+        #toast {
+            position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+            padding: 15px 30px; border-radius: 12px; color: white; 
+            font-weight: bold; display: none; z-index: 1000; overflow: hidden;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+        .toast-progress {
+            position: absolute; bottom: 0; left: 0; height: 4px;
+            background: rgba(255,255,255,0.5); width: 0%;
+        }
+
+        @keyframes progressAnim {
+            from { width: 0%; }
+            to { width: 100%; }
+        }
+    </style>
+    <link rel="stylesheet" href="assets/klik-admin.css">
+</head>
+<body>
+
+    <div id="bubbles-container"></div>
+
+    <div id="toast">
+        <span id="toast-text"></span>
+        <div class="toast-progress" id="toast-bar"></div>
+    </div>
+
+    <div class="card">
+        <img class="ka-logo" src="assets/klik-logo.png" alt=""><span class="ka-brand">הקליק המנצח</span>
+        <h2>יצירת חשבון</h2>
+        <form id="registerForm">
+            <div class="form-group">
+                <label>שם מלא</label>
+                <input type="text" id="reg-name" required>
+            </div>
+            <div class="form-group">
+                <label>תעודת זהות</label>
+                <input type="text" id="reg-id" maxlength="9" required>
+            </div>
+            <div class="form-group">
+                <label>טלפון</label>
+                <input type="tel" id="reg-phone" required>
+            </div>
+            <div class="form-group">
+                <label>אימייל</label>
+                <div class="email-row">
+                    <select id="reg-email-domain">
+                        <option value="@gmail.com">@gmail.com</option>
+                        <option value="@outlook.com">@outlook.com</option>
+                        <option value="@walla.co.il">@walla.co.il</option>
+                    </select>
+                    <input type="text" id="reg-email-user" placeholder="example" required>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>סיסמה</label>
+                <div class="pass-container">
+                    <input type="password" id="reg-pass" required>
+                    <button type="button" class="toggle-pass" onclick="togglePassword()">
+                        <svg id="eye-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                            <circle cx="12" cy="12" r="3"></circle>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+            <button type="submit" class="btn-submit">סיום הרשמה</button>
+        </form>
+
+        <div class="login-link-container">
+            <span>משתמש רשום?</span>
+            <a href="login.html" class="login-link">לחץ כאן לכניסה</a>
+        </div>
+    </div>
+
+    <script>
+        const supabaseClient = supabase.createClient(SB_URL, SB_KEY);
+
+        async function sha256Hex(str) {
+            const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+            return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+
+        function togglePassword() {
+            const input = document.getElementById('reg-pass');
+            const icon = document.getElementById('eye-icon');
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.innerHTML = '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line>';
+            } else {
+                input.type = 'password';
+                icon.innerHTML = '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle>';
+            }
+        }
+
+        function showToast(msg, isSuccess = false) {
+            const toast = document.getElementById('toast');
+            const bar = document.getElementById('toast-bar');
+            document.getElementById('toast-text').innerText = msg;
+            
+            toast.style.background = isSuccess ? 'var(--success)' : 'var(--error)';
+            toast.style.display = 'block';
+            bar.style.animation = 'progressAnim 3s linear forwards';
+
+            setTimeout(() => {
+                toast.style.display = 'none';
+                bar.style.animation = 'none';
+            }, 3000);
+        }
+
+        function validateID(id) {
+            if (id.length !== 9 || isNaN(id)) return false;
+            let sum = 0;
+            for (let i = 0; i < 9; i++) {
+                let step = Number(id[i]) * ((i % 2) + 1);
+                sum += (step > 9) ? step - 9 : step;
+            }
+            return sum % 10 === 0;
+        }
+
+        document.getElementById('registerForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const name = document.getElementById('reg-name').value;
+            const id = document.getElementById('reg-id').value;
+            const phone = document.getElementById('reg-phone').value;
+            const pass = document.getElementById('reg-pass').value.trim();
+            const emailUser = document.getElementById('reg-email-user').value.trim();
+            // אם המשתמש הקליד כתובת מלאה — לא מוסיפים שוב את הדומיין
+            const email = (emailUser.includes('@') ? emailUser : emailUser + document.getElementById('reg-email-domain').value).toLowerCase();
+
+            if (/[0-9]/.test(name)) return showToast("בשם לא ניתן לכתוב ספרות");
+            if (!validateID(id)) return showToast("מספר תעודת הזהות אינו תקין");
+            if (phone.length < 9) return showToast("טלפון חייב להכיל לפחות 9 ספרות");
+            if (pass.length < 8 || /[א-ת]/.test(pass)) return showToast("סיסמה: 8+ תווים, ללא עברית");
+            if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return showToast("כתובת המייל אינה תקינה");
+
+            // נעילה נגד לחיצה כפולה
+            const submitBtn = e.target.querySelector('button[type="submit"]');
+            if (submitBtn.disabled) return;
+            submitBtn.disabled = true;
+            try {
+
+            const hashedPass = await sha256Hex(pass + ':' + id);
+            // הרשמה דרך פונקציית שרת — אין יותר כתיבה ישירה לטבלת users מהדפדפן
+            const { data: reg, error } = await supabaseClient.rpc('klik_register', {
+                p_id: id, p_name: name, p_phone: phone, p_email: email, p_hashed: hashedPass
+            });
+            const regStatus = reg && reg.status;
+
+         if (error || regStatus !== 'ok') {
+                if (regStatus === 'duplicate') {
+                    showToast("שגיאה: מספר תעודת הזהות כבר קיים במערכת");
+                } else if (regStatus === 'email_taken') {
+                    showToast("כתובת המייל הזו כבר רשומה במערכת");
+                } else {
+                    showToast("שגיאה: ההרשמה נכשלה, נסה שוב");
+                }
+                submitBtn.disabled = false;
+            } else {
+                KlikAuth.set(reg.token, id, name);
+                showToast("נרשמת בהצלחה! מעביר אותך לאזור האישי...", true);
+                
+                setTimeout(() => {
+                    window.location.href = 'dashboard.html';
+                }, 1500);
+            }
+            } catch (err) {
+                console.error(err);
+                showToast("שגיאת תקשורת, נסה שוב");
+                submitBtn.disabled = false;
+            }
+        };
+
+        createBubbles();
+    </script>
+</body>
+</html>

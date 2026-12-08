@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" class="ka ka-my-games">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>הקליק המנצח - האזור האישי</title>
+    <script src="assets/vendor/supabase.js"></script>
+    <script src="assets/klik-auth.js"></script>
+    <script src="assets/site-common.js"></script>
+    <script>requireLogin();   /* דף למשתמש מחובר בלבד */</script>
+    <script src="assets/vendor/sweetalert2.all.min.js"></script>
+    <link rel="stylesheet" href="assets/vendor/fa.css">
+    
+    <style>
+        :root {
+            --glass: rgba(255, 255, 255, 0.15);
+            --glass-border: rgba(255, 255, 255, 0.25);
+            --accent: #23a6d5;
+            --success: #2ed573;
+            --danger: #ff4757;
+            --bg-gradient: linear-gradient(-45deg, #ee7752, #e73c7e, #23a6d5, #23d5ab);
+        }
+
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', sans-serif;
+            min-height: 100vh;
+            background: var(--bg-gradient);
+            background-size: 400% 400%;
+            animation: gradientBG 15s ease infinite;
+            color: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow-x: hidden;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        @keyframes gradientBG {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        .dashboard-card {
+            background: var(--glass);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            padding: 30px;
+            width: 100%;
+            max-width: 900px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+            margin-top: 40px;
+            position: relative;
+            z-index: 2;
+        }
+
+        .header-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+            padding-bottom: 20px;
+            margin-bottom: 25px;
+        }
+
+        .welcome-text {
+            margin: 0;
+            font-size: 1.8rem;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        /* כפתור חזרה מעוצב במקום התנתקות */
+        .btn-back {
+            background: rgba(255, 255, 255, 0.15);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 12px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-back:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: translateY(-2px);
+        }
+
+        .top-actions {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+        }
+
+        .section-title {
+            margin: 0;
+            font-size: 1.4rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .btn-create {
+            background: linear-gradient(135deg, #00dbde 0%, #fc00ff 100%);
+            border: none;
+            color: white;
+            padding: 14px 28px;
+            border-radius: 14px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            transition: all 0.3s ease;
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .btn-create:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 20px rgba(252, 0, 255, 0.4);
+        }
+
+        /* רשימת המשחקים */
+        .games-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .game-item {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 16px;
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: all 0.3s ease;
+        }
+
+        .game-item:hover {
+            background: rgba(255, 255, 255, 0.15);
+            transform: scale(1.01);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+
+        .game-details {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .game-name {
+            font-size: 1.3rem;
+            font-weight: bold;
+            color: #fff;
+        }
+
+        .game-stats {
+            font-size: 0.9rem;
+            color: rgba(255, 255, 255, 0.7);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .game-buttons {
+            display: flex;
+            gap: 12px;
+        }
+
+        .btn-action {
+            padding: 10px 20px;
+            border-radius: 10px;
+            font-weight: bold;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            border: none;
+            color: white;
+            transition: all 0.2s ease;
+        }
+
+        .btn-edit {
+            background: rgba(35, 166, 213, 0.3);
+            border: 1px solid rgba(35, 166, 213, 0.6);
+        }
+
+        .btn-edit:hover {
+            background: rgba(35, 166, 213, 0.7);
+            transform: translateY(-2px);
+        }
+
+        .btn-play {
+            background: rgba(46, 213, 115, 0.4);
+            border: 1px solid rgba(46, 213, 115, 0.7);
+        }
+
+        .btn-play:hover {
+            background: rgba(46, 213, 115, 0.8);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(46, 213, 115, 0.3);
+        }
+
+        /* מצבי טעינה וריק */
+        .loading-box, .empty-box {
+            text-align: center;
+            padding: 40px;
+            background: rgba(0,0,0,0.1);
+            border-radius: 16px;
+            font-size: 1.1rem;
+        }
+
+        .empty-box i {
+            font-size: 3rem;
+            margin-bottom: 15px;
+            display: block;
+            opacity: 0.6;
+        }
+
+        /* בועות צפות רקע */
+        #bubbles-container {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            overflow: hidden; pointer-events: none; z-index: 1;
+        }
+        .bubble {
+            position: absolute; bottom: -100px;
+            background: rgba(255,255,255,0.1); border-radius: 50%;
+            animation: rise 15s infinite linear;
+        }
+        @keyframes rise {
+            0% { transform: translateY(0) rotate(0deg); opacity: 0; }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { transform: translateY(-120vh) rotate(360deg); opacity: 0; }
+        }
+    </style>
+    <link rel="stylesheet" href="assets/klik-admin.css">
+</head>
+<body>
+
+    <div id="bubbles-container"></div>
+
+    <div class="dashboard-card">
+        <div class="header-bar">
+            <h1 class="welcome-text" id="user-display-name">שלום, משתמש</h1>
+            <button class="btn-back" onclick="goBack()">
+                <i class="fas fa-arrow-right"></i> חזרה
+            </button>
+        </div>
+
+        <div class="top-actions">
+            <h2 class="section-title"><i class="fas fa-gamepad" style="color: #fc00ff;"></i> המשחקים שלי</h2>
+            <a href="init-game.html" class="btn-create">
+                <i class="fas fa-plus"></i> הקם משחק חדש
+            </a>
+        </div>
+
+        <div id="games-container" class="games-grid">
+            <div class="loading-box">
+                <i class="fas fa-spinner fa-spin"></i> טוען את המשחקים שלך מהענן...
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // פרטי התחברות ל-Supabase שלך (נלקחו במדויק מהקוד שלך)
+        const supabaseClient = supabase.createClient(SB_URL, SB_KEY);
+
+        // שליפת מזהה המשתמש המחובר כעת
+        const userId = sessionStorage.getItem('user_id_number') || localStorage.getItem('user_id');
+        const userName = localStorage.getItem('user_name') || "משתמש";
+
+        // הגנה ראשונית - אם המשתמש לא מחובר, זרוק אותו לדף התחברות
+        if (!userId) {
+            window.location.href = 'login.html';
+        }
+
+        // הפעלה ראשונית של הדף
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('user-display-name').innerText = "שלום, " + userName;
+            createBubbles();
+            loadUserGames();
+        });
+
+        // פונקציה מרכזית לשליפת המשחקים והצגתם
+        async function loadUserGames() {
+            const container = document.getElementById('games-container');
+
+            try {
+                // שליפת כל השאלות השייכות למזהה היוצר הנוכחי
+                const { data, error } = await supabaseClient
+                    .from('game_questions')
+                    .select('game_name')
+                    .eq('creator_id', userId);
+
+                if (error) throw error;
+
+                // גם משחקים שנוצרו ועוד אין בהם שאלות (אחרת משחק חדש "נעלם" ואין דרך לחזור אליו)
+                let created = [];
+                try {
+                    const r = await supabaseClient.from('active_games').select('game_name').eq('creator_id', userId).order('id', { ascending: true });
+                    if (!r.error && r.data) created = r.data.map(g => g.game_name);
+                } catch (e) {}
+
+                // יצירת רשימה ייחודית (Unique) של שמות המשחקים מתוך כל השורות
+                const uniqueGames = [];
+                const allNames = (data || []).map(row => row.game_name).concat(created).filter(Boolean);
+                uniqueGames.push(...new Set(allNames)); // Set מוחק כפילויות אוטומטית
+
+                // אם אין משחקים בכלל
+                if (uniqueGames.length === 0) {
+                    container.innerHTML = `
+                        <div class="empty-box">
+                            <i class="fas fa-folder-open"></i>
+                            <p>עדיין לא יצרת אף משחק במערכת.</p>
+                            <span style="font-size:0.9rem; opacity:0.8;">לחץ על כפתור "הקם משחק חדש" למעלה כדי להתחיל!</span>
+                        </div>
+                    `;
+                    return;
+                }
+
+                // ניקוי תיבת הטעינה
+                container.innerHTML = '';
+
+                // ריצה על כל משחק ורינדור כרטיס ייעודי עבורו
+                uniqueGames.forEach(gameName => {
+                    // ספירת כמות השאלות הקיימות תחת שם המשחק הזה
+                    const questionCount = data.filter(row => row.game_name === gameName).length;
+
+                    const card = document.createElement('div');
+                    card.className = 'game-item';
+                    card.innerHTML = `
+                        <div class="game-details">
+                            <div class="game-name"></div>
+                            <div class="game-stats">
+                                <i class="fas fa-list-ol"></i> <span class="q-count"></span> שאלות קיימות
+                            </div>
+                        </div>
+                        <div class="game-buttons">
+                            <button class="btn-action btn-edit">
+                                <i class="fas fa-edit"></i> ערוך משחק
+                            </button>
+                            <button class="btn-action btn-play">
+                                <i class="fas fa-play"></i> הפעל משחק
+                            </button>
+                        </div>
+                    `;
+
+                    // הזרקת ערכי הטקסט בצורה מאובטחת למניעת קריסות של תווים מיוחדים
+                    card.querySelector('.game-name').innerText = gameName;
+                    card.querySelector('.q-count').innerText = questionCount;
+
+                    // הצמדת אירועים דינמית (Event Listeners) - פותר ב-100% את בעיית הגרשיים ושבירת הלינקים!
+                    card.querySelector('.btn-edit').addEventListener('click', () => editGame(gameName));
+                    card.querySelector('.btn-play').addEventListener('click', () => launchGame(gameName));
+
+                    container.appendChild(card);
+                });
+
+            } catch (err) {
+                console.error("שגיאה בטעינת משחקים:", err);
+                container.innerHTML = `
+                    <div class="empty-box" style="border: 1px solid var(--danger);">
+                        <i class="fas fa-exclamation-triangle" style="color: var(--danger); opacity:1;"></i>
+                        <p>אירעה שגיאה בטעינת הנתונים מהענן:</p>
+                        <code style="background:rgba(0,0,0,0.3); padding:5px 10px; border-radius:5px;">${err.message}</code>
+                    </div>
+                `;
+            }
+        }
+
+        // פונקציית מעבר לעריכת משחק - תוקנה להשתמש במפתח הנכון 'current_game_name'
+        function editGame(name) {
+            sessionStorage.setItem('current_game_name', name);
+            localStorage.setItem('current_game_name', name);
+            window.location.href = 'create-game.html';
+        }
+
+        // ===== בדיקת גישה לקבצים מקומיים (fDB/h/f:<game>) — זהה לסכימה של add-q-image/video ו-game-live =====
+        function openFDB(){ return new Promise(r=>{ try{ const req=indexedDB.open('fDB',1);
+            req.onupgradeneeded=e=>{ try{ e.target.result.createObjectStore('h'); }catch(_){} };
+            req.onsuccess=e=>r(e.target.result); req.onerror=()=>r(null); }catch(_){ r(null); } }); }
+        async function getLocalDir(name){ const db=await openFDB(); if(!db) return null; return new Promise(r=>{ try{
+            const req=db.transaction('h').objectStore('h').get('f:'+name); req.onsuccess=()=>r(req.result||null); req.onerror=()=>r(null);
+        }catch(_){ r(null); } }); }
+        async function saveLocalDir(name,h){ const db=await openFDB(); if(!db) return; try{ db.transaction('h','readwrite').objectStore('h').put(h,'f:'+name); }catch(_){} }
+
+        // מחזיר true אם אפשר להמשיך לשידור (יש גישה, או שאין קבצים מקומיים, או שהמשתמש בחר להמשיך בלעדיהם); false אם בוטל
+        async function ensureLocalMediaAccess(name){
+            let locals=[];
+            try{
+                const { data } = await supabaseClient.from('game_questions').select('media_url')
+                    .eq('creator_id', userId).eq('game_name', name).like('media_url','LOCAL:%');
+                locals=[...new Set((data||[]).map(r=>r.media_url).filter(Boolean))];
+            }catch(e){ return true; }   // אם הבדיקה נכשלה — לא חוסמים את השידור
+            if(!locals.length) return true;
+
+            async function verify(){
+                const dir=await getLocalDir(name);
+                if(!dir) return { ok:false };
+                try{ if(dir.queryPermission){ const p=await dir.queryPermission({mode:'read'}); if(p!=='granted') return { ok:false, dir }; } }catch(_){ return { ok:false, dir }; }
+                for(const u of locals){ const fn=u.slice(6); try{ await dir.getFileHandle(fn); }catch(_){ return { ok:false, dir, missing:fn }; } }
+                return { ok:true };
+            }
+            if((await verify()).ok) return true;
+
+            while(true){
+                const res=await Swal.fire({
+                    title:'גישה לקבצים מהמחשב',
+                    html:`המשחק כולל <b>${locals.length}</b> קבצים מהמחשב (תמונות/וידאו).<br>כדי שהם יוצגו בהקרנה צריך לאשר גישה לתיקייה שבה הם שמורים.`,
+                    icon:'warning', showCancelButton:true, showDenyButton:true,
+                    confirmButtonText:'בחר/אשר תיקייה', denyButtonText:'המשך בלי הקבצים', cancelButtonText:'ביטול',
+                    confirmButtonColor:'var(--success)'
+                });
+                if(res.isConfirmed){
+                    try{
+                        const dir=await window.showDirectoryPicker();
+                        try{ if(dir.requestPermission) await dir.requestPermission({mode:'read'}); }catch(_){}
+                        await saveLocalDir(name, dir);
+                        const v=await verify();
+                        if(v.ok){ await Swal.fire({icon:'success',title:'הגישה אושרה ✓',timer:1200,showConfirmButton:false}); return true; }
+                        await Swal.fire({icon:'error',title:'עדיין אין גישה מלאה',
+                            text: v.missing ? ('חסר הקובץ: '+v.missing+' — ודא שבחרת את התיקייה הנכונה') : 'התיקייה שנבחרה לא כוללת את כל הקבצים'});
+                        // חוזר ללולאה — אפשר לנסות תיקייה אחרת / להמשיך בלעדיהם / לבטל
+                    }catch(e){ /* המשתמש ביטל את בורר התיקיות — חוזר ללולאה */ }
+                } else if(res.isDenied){
+                    return true;    // ממשיך בלי הקבצים המקומיים
+                } else {
+                    return false;   // ביטול
+                }
+            }
+        }
+
+        // פונקציית הפעלת משחק - מפנה ל-operator-lobby.html לאחר אישור ובדיקת גישה לקבצים מקומיים
+        async function launchGame(name) {
+            sessionStorage.setItem('current_game_name', name);
+            localStorage.setItem('current_game_name', name);
+            sessionStorage.setItem('play_game_name', name); // למקרה שמסך ההפעלה זקוק לזה
+
+            const result = await Swal.fire({
+                title: `הקרנת המשחק: ${escHtml(name)}`,
+                text: "האם אתה מוכן להפעיל את המשחק כעת ולהקרין אותו למשתתפים?",
+                icon: "question",
+                showCancelButton: true,
+                confirmButtonText: "כן, הפעל!",
+                cancelButtonText: "ביטול",
+                confirmButtonColor: "var(--success)",
+                cancelButtonColor: "var(--danger)"
+            });
+            if (!result.isConfirmed) return;
+
+            const proceed = await ensureLocalMediaAccess(name);   // בדיקת גישה לקבצים מקומיים לפני שידור
+            if (!proceed) return;
+
+            window.location.href = 'operator-lobby.html';
+        }
+
+        // פונקציית חזרה לדף הבית של האתר
+        function goBack() {
+            window.location.href = 'dashboard.html';
+        }
+
+    </script>
+</body>
+</html>

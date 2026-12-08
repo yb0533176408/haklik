@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>מסך מפעיל - לובי</title>
+    <link href="assets/vendor/gfonts.css" rel="stylesheet">
+    <script src="assets/vendor/supabase.js"></script>
+    <script src="assets/klik-auth.js"></script>
+    <style>
+        :root {
+            --gold: #D4AF37; --gold-light: #FFE566; --gold-dark: #8B6914;
+            --gold-grad: linear-gradient(135deg, #FFE566 0%, #D4AF37 40%, #996515 80%, #D4AF37 100%);
+            --cyan-grad: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%);
+        }
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        body, html {
+            width: 100%; height: 100vh; overflow: hidden;
+            font-family: 'Assistant', sans-serif;
+            background: linear-gradient(-45deg, #ee7752, #e73c7e, #23a6d5, #23d5ab);
+            background-size: 400% 400%;
+            animation: gradientBG 15s ease infinite;
+            display: flex; justify-content: center; align-items: center;
+        }
+        @keyframes gradientBG {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        /* בועות רקע דקורטיביות (מאחורי הכל) */
+        #bubbles-container {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -1;
+            pointer-events: none;
+        }
+        .bubble {
+            position: absolute;
+            bottom: -100px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 50%;
+            animation: rise linear infinite;
+        }
+        @keyframes rise { to { transform: translateY(-120vh) rotate(360deg); } }
+
+        /* ===== OPERATOR PANEL (this window) ===== */
+        .operator-panel {
+            position: fixed; inset: 0; z-index: 100;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+        }
+        .op-card {
+            background: rgba(0,0,0,0.6); backdrop-filter: blur(20px);
+            border: 1px solid rgba(212,175,55,0.4); border-top: 1px solid rgba(212,175,55,0.7);
+            border-radius: 28px; padding: 50px 65px; text-align: center;
+            max-width: 680px; width: 88%;
+            box-shadow: 0 30px 60px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.1);
+            position: relative;
+        }
+        .op-card::before {
+            content: ''; position: absolute; top: 0; left: 10%; right: 10%; height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(212,175,55,0.6), transparent);
+        }
+        .op-title {
+            font-family: 'Cinzel', serif; font-size: 1.5rem; font-weight: 900;
+            background: var(--gold-grad); -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            margin-bottom: 8px; letter-spacing: 2px;
+        }
+        .op-subtitle {
+            font-size: 0.95rem; color: rgba(255,255,255,0.4); margin-bottom: 35px; letter-spacing: 1px;
+        }
+        .op-game-name {
+            font-family: 'Cinzel', serif; font-size: 1.3rem; font-weight: 700;
+            color: #a8d8ff; margin-bottom: 6px; letter-spacing: 1px;
+        }
+        .op-code {
+            font-family: 'Cinzel', serif; font-size: 2.2rem; font-weight: 900;
+            background: var(--gold-grad); -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            letter-spacing: 5px; margin-bottom: 30px;
+        }
+        /* countdown */
+        .op-timer {
+            font-size: 1rem; color: rgba(255,255,255,0.5); margin-bottom: 30px; letter-spacing: 1px;
+        }
+        .op-timer .secs {
+            font-family: 'Cinzel', serif; font-size: 1.8rem; font-weight: 900;
+            color: #00f2fe; filter: drop-shadow(0 0 8px rgba(0,242,254,0.6));
+        }
+        /* divider */
+        .op-divider {
+            width: 100%; height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(212,175,55,0.3), transparent);
+            margin: 20px 0;
+        }
+        /* hints */
+        .op-hints { display: flex; flex-direction: column; gap: 10px; }
+        .op-hint {
+            display: flex; align-items: center; gap: 14px;
+            background: rgba(255,255,255,0.05); border-radius: 12px;
+            padding: 12px 18px; border: 1px solid rgba(255,255,255,0.07);
+        }
+        .op-key {
+            min-width: 44px; height: 36px; border-radius: 8px;
+            background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.25);
+            display: flex; align-items: center; justify-content: center;
+            font-family: 'Cinzel', serif; font-size: 0.85rem; font-weight: 700;
+            color: var(--gold-light); letter-spacing: 1px; flex-shrink: 0;
+        }
+        .op-hint-text { font-size: 0.95rem; color: rgba(255,255,255,0.65); text-align: right; }
+        .op-footer {
+            margin-top: 28px; font-size: 0.85rem; color: rgba(255,255,255,0.25); letter-spacing: 1px;
+        }
+        /* מוזיקת רקע - שליטה מהמפעיל */
+        .op-music {
+            display: flex; align-items: center; gap: 14px;
+            background: rgba(255,255,255,0.05); border-radius: 12px;
+            padding: 12px 18px; border: 1px solid rgba(255,255,255,0.07);
+            margin-bottom: 10px;
+        }
+        .op-music-btn {
+            min-width: 44px; height: 36px; border-radius: 8px;
+            background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.25);
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.1rem; cursor: pointer; flex-shrink: 0; color: white;
+            transition: 0.2s;
+        }
+        .op-music-btn:hover { background: rgba(255,255,255,0.22); }
+        .op-music-label { font-size: 0.95rem; color: rgba(255,255,255,0.65); white-space: nowrap; }
+        .op-music-volume {
+            flex: 1; accent-color: var(--gold);
+            height: 4px; cursor: pointer;
+        }
+
+        /* הודעת אישור פתיחת חלון התצוגה - מעוצבת כחלק מהדף, לא חלון מערכת של הדפדפן */
+        .approve-overlay {
+            position: fixed; inset: 0; z-index: 200;
+            display: flex; align-items: center; justify-content: center;
+            background: rgba(0,0,0,0.78); backdrop-filter: blur(8px);
+            animation: approveFadeIn 0.4s ease;
+        }
+        .approve-overlay.hidden { display: none; }
+        @keyframes approveFadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .approve-card {
+            background: rgba(10,8,14,0.92);
+            border: 1px solid rgba(212,175,55,0.4); border-top: 1px solid rgba(212,175,55,0.75);
+            border-radius: 26px; padding: 46px 50px; text-align: center;
+            max-width: 480px; width: 88%;
+            box-shadow: 0 30px 70px rgba(0,0,0,0.8), inset 0 1px 0 rgba(255,255,255,0.08);
+            animation: approvePop 0.5s cubic-bezier(0.16,1,0.3,1);
+        }
+        @keyframes approvePop { from { opacity: 0; transform: scale(0.85) translateY(20px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+        .approve-icon { font-size: 2.6rem; margin-bottom: 14px; }
+        .approve-title {
+            font-family: 'Cinzel', serif; font-size: 1.6rem; font-weight: 900;
+            background: var(--gold-grad); -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            margin-bottom: 14px; letter-spacing: 1px;
+        }
+        .approve-text { font-size: 0.98rem; color: rgba(255,255,255,0.7); line-height: 1.65; margin-bottom: 30px; }
+        .approve-btn {
+            width: 100%; padding: 16px; border: none; border-radius: 14px;
+            background: var(--gold-grad); color: #1a0a00; font-weight: 900; font-size: 1.05rem;
+            cursor: pointer; letter-spacing: 0.5px; font-family: 'Assistant', sans-serif;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .approve-btn:hover { transform: translateY(-3px); box-shadow: 0 10px 28px rgba(212,175,55,0.45); }
+        .approve-btn:active { transform: translateY(-1px); }
+
+        /* ===== STAGE (projection mode) ===== */
+        #particles{position:fixed;inset:0;z-index:0;pointer-events:none;}
+        #fireworks-canvas{position:fixed;inset:0;z-index:30;pointer-events:none;}
+        .stage-glow{position:absolute;bottom:-10%;left:0;width:100%;height:55vh;background:radial-gradient(ellipse at 50% 100%,rgba(212,175,55,0.28) 0%,rgba(0,242,254,0.1) 45%,transparent 75%);z-index:1;pointer-events:none;}
+        .stage-container{position:relative;width:100vw;height:100vh;display:flex;justify-content:center;align-items:center;z-index:5;}
+
+        /* ===== REALISTIC VELVET CURTAIN — closed while waiting, opens on the operator's Enter ===== */
+        .curtain-wrapper{position:absolute;top:-2vh;width:52vw;height:106vh;z-index:22;overflow:hidden;
+            clip-path:polygon(0 0,100% 0,100% 96%,93% 100%,86% 96.5%,79% 100%,72% 96.5%,65% 100%,58% 96.5%,51% 100%,44% 96.5%,37% 100%,30% 96.5%,23% 100%,16% 96.5%,9% 100%,2% 96.5%,0 100%);
+        }
+        .curtain-wrapper.left{left:0;transform-origin:top left;box-shadow:14px 0 80px rgba(0,0,0,0.9);}
+        .curtain-wrapper.right{right:0;transform-origin:top right;box-shadow:-14px 0 80px rgba(0,0,0,0.9);}
+        .curtain-fabric{position:absolute;inset:0;
+            background:
+                repeating-linear-gradient(90deg,
+                    rgba(0,0,0,0.52) 0%, rgba(55,3,3,0.3) 0.9%, rgba(140,18,18,0.18) 1.8%,
+                    rgba(215,70,50,0.07) 2.3%, rgba(140,18,18,0.18) 2.8%, rgba(55,3,3,0.3) 3.7%,
+                    rgba(0,0,0,0.52) 4.6%),
+                linear-gradient(180deg,#7c1414 0%,#5c0808 30%,#3d0202 60%,#280000 100%);
+            background-size:4.6% 100%, 100% 100%;
+        }
+        .curtain-fabric::before{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,215,170,0.18) 0%,rgba(255,180,120,0.05) 14%,transparent 32%,transparent 74%,rgba(0,0,0,0.55) 100%);mix-blend-mode:multiply;}
+        .curtain-fabric::after{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 100% 55%, rgba(0,0,0,0.4) 0%, transparent 42%);}
+        .curtain-wrapper.right .curtain-fabric::after{background:radial-gradient(ellipse at 0% 55%, rgba(0,0,0,0.4) 0%, transparent 42%);}
+        .curtain-sheen{position:absolute;inset:0;background:linear-gradient(112deg,transparent 34%,rgba(255,230,205,0.12) 47%,rgba(255,230,205,0.02) 52%,transparent 60%);background-size:220% 220%;animation:sheenMove 12s ease-in-out infinite;mix-blend-mode:overlay;pointer-events:none;}
+        @keyframes sheenMove{0%{background-position:135% 5%;}50%{background-position:-35% 95%;}100%{background-position:135% 5%;}}
+        #main-stage.open .curtain-wrapper.left{animation:slideLeft 3.4s forwards cubic-bezier(0.45,0,0.2,1);}
+        #main-stage.open .curtain-wrapper.right{animation:slideRight 3.4s forwards cubic-bezier(0.45,0,0.2,1);}
+        @keyframes slideLeft{
+            0%{transform:scaleX(1) skewX(0deg) skewY(0deg);}
+            14%{transform:scaleX(0.95) skewX(-1.5deg) skewY(0.2deg);}
+            34%{transform:scaleX(0.68) skewX(-5deg) skewY(-0.5deg);}
+            56%{transform:scaleX(0.4) skewX(-3.5deg) skewY(0.6deg);}
+            76%{transform:scaleX(0.16) skewX(-1.5deg) skewY(-0.4deg);}
+            90%{transform:scaleX(0.028) skewX(1.2deg) skewY(0.3deg);}
+            100%{transform:scaleX(0.045) skewX(0deg) skewY(0deg);}
+        }
+        @keyframes slideRight{
+            0%{transform:scaleX(1) skewX(0deg) skewY(0deg);}
+            14%{transform:scaleX(0.95) skewX(1.5deg) skewY(-0.2deg);}
+            34%{transform:scaleX(0.68) skewX(5deg) skewY(0.5deg);}
+            56%{transform:scaleX(0.4) skewX(3.5deg) skewY(-0.6deg);}
+            76%{transform:scaleX(0.16) skewX(1.5deg) skewY(0.4deg);}
+            90%{transform:scaleX(0.028) skewX(-1.2deg) skewY(-0.3deg);}
+            100%{transform:scaleX(0.045) skewX(0deg) skewY(0deg);}
+        }
+
+        /* THE DROP: one giant explosion whose light floods the whole window — happens later, once the real fireworks start */
+        .mega-flash{position:fixed;inset:0;z-index:45;background:radial-gradient(circle,#fff 0%,rgba(255,229,102,0.95) 22%,rgba(0,242,254,0.6) 50%,rgba(170,90,255,0.35) 68%,transparent 80%);opacity:0;pointer-events:none;}
+        #main-stage.dropped .mega-flash{animation:megaFlash 1.4s cubic-bezier(0.16,1,0.3,1) forwards;}
+        @keyframes megaFlash{0%{opacity:0;transform:scale(0.08);}10%{opacity:1;transform:scale(1.5);}100%{opacity:0;transform:scale(3);}}
+        @keyframes megaShake{0%,100%{transform:translate(0,0);}10%{transform:translate(-16px,10px);}25%{transform:translate(18px,-12px);}40%{transform:translate(-14px,-9px);}55%{transform:translate(12px,10px);}70%{transform:translate(-8px,6px);}85%{transform:translate(6px,-4px);}}
+        #main-stage.dropped{animation:megaShake 0.7s ease;}
+
+        /* FINAL FIREWORK -> NEXT SCREEN: an elegant white-gold light bloom that grows from the burst point
+           and washes the screen in warm light, masking the cut (game-live fades in from the same white-gold) */
+        /* next-page reveal: the finale firework bursts in the NEXT page's colors, and that gradient
+           grows out of the explosion as a circle until it elegantly fills the screen — then the cut
+           is invisible because game-live opens on the exact same gradient */
+        .transition-flash{position:fixed;inset:0;z-index:80;pointer-events:none;
+            background:linear-gradient(-45deg,#ee7752,#e73c7e,#23a6d5,#23d5ab);background-size:400% 400%;
+            clip-path:circle(0% at var(--bx,50%) var(--by,40%));
+            transition:clip-path 2.2s cubic-bezier(0.45,0.05,0.25,1);}
+        .transition-flash.bloom{clip-path:circle(145% at var(--bx,50%) var(--by,40%));}
+        #main-stage.final-shake{animation:megaShake 0.8s ease;}
+        .light-source{position:absolute;top:-8px;width:28px;height:14px;background:#fff;border-radius:50px;z-index:15;box-shadow:0 0 40px 18px var(--color),0 0 80px 30px var(--color),0 0 150px 65px var(--color);transform:translateX(-50%);}
+        .spotlight-beam{position:absolute;top:0;width:380px;height:140vh;background:radial-gradient(ellipse at top,var(--color) 0%,transparent 60%);clip-path:polygon(50% 0%,100% 100%,0% 100%);transform-origin:top center;transform:translateX(-50%);mix-blend-mode:screen;filter:blur(12px);opacity:0.5;z-index:2;pointer-events:none;transition:opacity 2s ease;}
+        .ambient-lights .group{position:absolute;top:0;left:0;width:100%;height:100%;}
+        .l1{left:12%;--color:rgba(255,30,100,0.65);animation:swing 6s infinite ease-in-out;}
+        .l2{left:28%;--color:rgba(0,210,255,0.55);animation:swing 5s infinite ease-in-out reverse;}
+        .l3{left:50%;--color:rgba(255,200,0,0.45);animation:swing 4s infinite ease-in-out 1s;}
+        .l4{left:72%;--color:rgba(160,0,255,0.55);animation:swing 7s infinite ease-in-out;}
+        .l5{left:88%;--color:rgba(0,255,120,0.55);animation:swing 5.5s infinite ease-in-out reverse;}
+        /* real stage lights flicker a little as they swing, instead of a perfectly steady beam */
+        @keyframes swing{
+            0%{transform:translateX(-50%) rotate(-18deg);opacity:0.46;}
+            18%{transform:translateX(-50%) rotate(-9deg);opacity:0.54;}
+            40%{transform:translateX(-50%) rotate(9deg);opacity:0.47;}
+            50%{transform:translateX(-50%) rotate(18deg);opacity:0.52;}
+            72%{transform:translateX(-50%) rotate(4deg);opacity:0.44;}
+            100%{transform:translateX(-50%) rotate(-18deg);opacity:0.46;}
+        }
+        .focus-lights{opacity:0;transition:opacity 3s ease;z-index:3;}
+        .f-l{left:50%;--color:rgba(255,255,255,0.85);transform:translateX(-50%) rotate(0deg);width:650px;clip-path:polygon(50% 0%,80% 100%,20% 100%);}
+        .f-l-left{left:8%;--color:rgba(255,210,0,0.6);transform:translateX(-50%) rotate(-25deg);}
+        .f-l-right{left:92%;--color:rgba(0,242,254,0.6);transform:translateX(-50%) rotate(25deg);}
+        .focus-stage .ambient-lights{opacity:0;transition:opacity 2s ease;}
+        .focus-stage .focus-lights{opacity:1;}
+        .glass-card{position:relative;background:linear-gradient(145deg,rgba(255,255,255,0.06) 0%,rgba(212,175,55,0.04) 30%,rgba(0,0,0,0.55) 100%);backdrop-filter:blur(30px);border:1px solid rgba(212,175,55,0.2);border-top:1px solid rgba(212,175,55,0.5);border-radius:28px;padding:60px 85px;text-align:center;z-index:10;box-shadow:0 40px 80px rgba(0,0,0,0.7),inset 0 1px 0 rgba(255,255,255,0.1);max-width:760px;width:86%;opacity:0;filter:blur(8px);transform:translateY(40px) scale(0.6);transition:all 1.3s cubic-bezier(0.16,1,0.3,1) 0.3s;}
+        #main-stage.open .glass-card{opacity:1;filter:blur(0);transform:translateY(0) scale(1);}
+        .glass-card h1{font-family:'Cinzel',serif;font-size:clamp(2rem,4vw,3.2rem);margin:0 0 28px 0;background:linear-gradient(135deg,#00f2fe 0%,#4facfe 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;font-weight:700;letter-spacing:2px;line-height:1.3;}
+        .game-badge{display:inline-block;font-family:'Cinzel',serif;font-size:clamp(1.8rem,3.5vw,2.6rem);font-weight:900;padding:18px 55px;border-radius:60px;color:rgba(255,255,255,0.9);margin-bottom:28px;background:rgba(0,0,0,0.5);border:1px solid rgba(212,175,55,0.3);transition:all 2s cubic-bezier(0.25,1,0.5,1);letter-spacing:3px;}
+        .focus-stage .game-badge{transform:scale(1.45);background:linear-gradient(135deg,#FFE566 0%,#D4AF37 50%,#996515 100%);color:#1a0a00;border:none;box-shadow:0 0 60px rgba(212,175,55,0.7),inset 0 0 20px rgba(255,255,255,0.4);letter-spacing:5px;}
+        .ornament-divider{display:flex;align-items:center;gap:16px;margin:4px 0 8px;opacity:0;transition:opacity 1s ease;}
+        #main-stage.open .ornament-divider{opacity:1;transition-delay:1.2s;}
+        .ornament-divider::before,.ornament-divider::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,transparent,rgba(212,175,55,0.5),transparent);}
+        .ornament-divider span{color:var(--gold);font-size:1rem;letter-spacing:4px;}
+        .instructions-panel{max-height:0;opacity:0;overflow:hidden;transition:all 1.5s ease-in-out;}
+        .instructions-panel.show{max-height:320px;opacity:1;padding-top:28px;}
+        .instructions-panel p{font-size:clamp(1.3rem,2.5vw,1.75rem);margin:6px 0;font-weight:700;color:#d4e8ff;}
+        .phone-num{font-family:'Cinzel',serif;font-size:clamp(2rem,4vw,3rem);font-weight:900;display:inline-block;margin:18px 0;background:linear-gradient(135deg,#FFE566 0%,#D4AF37 50%,#996515 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;padding:6px 35px;border-radius:16px;border:1px solid rgba(212,175,55,0.35);letter-spacing:4px;}
+        /* hide stage in operator mode */
+        body:not(.projection-mode) #stage-wrap { display: none; }
+        /* כפתור מסך מלא — רק בחלון התצוגה */
+        #fs-btn{position:fixed;bottom:16px;left:16px;z-index:500;width:46px;height:46px;border-radius:12px;border:1px solid rgba(255,255,255,0.3);background:rgba(0,0,0,0.4);color:#fff;font-size:1.3rem;cursor:pointer;backdrop-filter:blur(8px);opacity:0.45;transition:opacity 0.2s;}
+        #fs-btn:hover{opacity:1;}
+        body:not(.projection-mode) #fs-btn{display:none;}
+        /* hide operator panel in projection mode */
+        body.projection-mode .operator-panel { display: none; }
+    </style>
+    <link rel="stylesheet" href="assets/klik-font.css">
+    <link rel="stylesheet" href="assets/klik.css">
+    <script src="assets/tunnel.js"></script>
+    <script src="assets/thanks.js"></script>
+    <script src="assets/klik.js"></script>
+</head>
+<body>
+
+    <div id="bubbles-container"></div>
+    <button id="fs-btn" onclick="toggleFS()" title="מסך מלא">⛶</button>
+    <script>
+        /* כפתור מסך-מלא: נעלם לצמיתות אחרי הכניסה הראשונה (גם ביציאה ב-Esc), ומוסתר תמיד בתוך מעטפת ההקרנה
+           (projection.html) — שם המעטפת מנהלת את המסך-המלא עם כפתור משלה. */
+        (function(){
+            var fsBtn = document.getElementById('fs-btn');
+            if (window.self !== window.top && fsBtn) fsBtn.style.display = 'none';
+            function isFS(){ return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+            var fsEntered = false;
+            function hideForever(){ fsEntered = true; if (fsBtn) fsBtn.style.display = 'none'; }
+            window.toggleFS = function(){
+                if (isFS()) { hideForever(); return; }
+                if (fsBtn) fsBtn.style.display = 'none';   // הסתרה אופטימית — מוחזר אם הבקשה נכשלת
+                try {
+                    var p = document.documentElement.requestFullscreen();
+                    if (p && p.then) { p.then(hideForever); if (p.catch) p.catch(function(){ if (!fsEntered && fsBtn) fsBtn.style.display = ''; }); }
+                    else hideForever();
+                } catch(e){ if (!fsEntered && fsBtn) fsBtn.style.display = ''; }
+            };
+            ['fullscreenchange','webkitfullscreenchange'].forEach(function(ev){
+                document.addEventListener(ev, function(){ if (isFS()) hideForever(); });
+            });
+        })();
+    </script>
+
+    <!-- OPERATOR PANEL — visible only in THIS window -->
+    <div class="operator-panel">
+        <div class="approve-overlay" id="approve-overlay">
+            <div class="approve-card">
+                <div class="approve-icon">🎬</div>
+                <h2 class="approve-title">מוכנים להתחיל?</h2>
+                <p class="approve-text">בלחיצה על הכפתור ייפתח חלון תצוגה נפרד. יש להעביר אותו למסך המקרן לפני תחילת המשחק.</p>
+                <button class="approve-btn" id="approve-btn">אישור ופתיחת חלון תצוגה</button>
+            </div>
+        </div>
+        <div class="op-card">
+            <div class="op-title">🎮 מסך מפעיל</div>
+            <div class="op-subtitle">מסך ההקרנה נפתח בחלון נפרד</div>
+            <div class="op-game-name" id="op-game-name">טוען...</div>
+            <div class="op-code" id="op-code">——</div>
+            <div class="op-timer" id="op-timer">
+                לחצו Enter לפתיחת הווילון ותחילת המשחק
+            </div>
+            <div class="op-divider"></div>
+            <div class="op-music">
+                <button class="op-music-btn" id="music-mute-btn" onclick="toggleMusicMute()">🔊</button>
+                <span class="op-music-label">מוזיקת רקע</span>
+                <input type="range" class="op-music-volume" id="music-volume" min="0" max="100" value="60" oninput="setMusicVolume(this.value)">
+            </div>
+            <div class="op-hints">
+                <div class="op-hint">
+                    <div class="op-key">Enter</div>
+                    <div class="op-hint-text" id="enter-hint-text">פתחו את הווילון והתחילו את המשחק</div>
+                </div>
+            </div>
+            <div class="op-footer">העבירו את חלון ההקרנה שנפתח למסך המקרן, ואז לחצו Enter כשמוכנים</div>
+        </div>
+    </div>
+
+    <!-- STAGE — visible only in projection mode -->
+    <div id="stage-wrap">
+        <div class="stage-container kl-lobby" id="main-stage">
+            <div class="transition-flash" id="transition-flash"></div>
+            <div id="kl-logo-host"></div>
+            <h1 id="welcome-title">ברוכים הבאים</h1>
+            <div class="kl-join" id="info-panel">
+                <div><small>מתקשרים לקו המשחקים</small><b>073-351-5989</b></div>
+                <div><small>ומקישים את קוד המשחק</small><b id="game-code-display">…</b></div>
+            </div>
+            <div class="kl-go">מתחילים!</div>
+        </div>
+    </div>
+
+    <script>
+        /* ===== MODE DETECTION ===== */
+        const urlParams  = new URLSearchParams(window.location.search);
+        const IS_PROJ    = urlParams.get('mode') === 'projection';
+        const IS_OP      = !IS_PROJ;
+
+        /* ===== SUPABASE ===== */
+        const SB_URL = 'https://lpvmlngykdjxtmtngxes.supabase.co';
+        const SB_KEY = 'sb_publishable_a6LtvIii9oUxELsUWqk_gw_LjWRhcwL';
+        const supabaseClient = supabase.createClient(SB_URL, SB_KEY);
+
+        const gameName = sessionStorage.getItem('current_game_name') || "משחק הטריוויה הגדול";
+
+        /* המוזיקה מוטמעת ישירות כאן כ-base64 כדי שהקובץ הזה יעבוד לבד, בלי תלות בקובץ שמע חיצוני */
+        const BG_MUSIC_DATA_URI = 'assets/bg-music.mp3';
+
+        /* ===== BACKGROUND MUSIC + LIVE BEAT DETECTION ===== */
+        /* Plays the local bg-music.mp3 (the operator's own file, copied into this folder) and analyses
+           its actual frequency energy in real time to drive the fireworks/reveal — no fixed BPM guess,
+           it reacts to whatever this specific track actually does. */
+        const MusicEngine = (function() {
+            let ctx, masterGain, audioEl;
+            let started = false, muted = false, lastVolume = 0.6;
+            let trackStarted = false;   // האם המנגינה כבר הוחל לנגן (מתחילת המופע) בפועל
+            let trackWallStart = 0;     // שעון-קיר של רגע תחילת המופע — fallback לתזמון הזיקוקים כשהאודיו חסום
+
+            /* init() רץ מתוך מחווה אמיתית (לחיצה/מקש) ומטרתו לשחרר את מדיניות ה-autoplay:
+               הוא יוצר את ה-AudioContext ואת אלמנט ה-<audio>, ומריץ ניגון-גישוש שקט (muted) ומיד עוצר
+               ומאפס ל-0. כך הדפדפן מסמן את ה-<audio> כ"מותר לנגן", והניגון האמיתי (startTrack) שיקרה
+               מאוחר יותר — כשהמסך נפתח בשינוי class תכנותי, בלי מחווה — כבר לא ייחסם. */
+            function init() {
+                if (started) return;
+                started = true;
+                ctx = new (window.AudioContext || window.webkitAudioContext)();
+                masterGain = ctx.createGain();
+                masterGain.gain.value = lastVolume;
+                masterGain.connect(ctx.destination);
+                if (ctx.state === 'suspended') ctx.resume();
+
+                audioEl = document.createElement('audio');
+                audioEl.src = BG_MUSIC_DATA_URI;
+                audioEl.preload = 'auto';
+                audioEl.volume = muted ? 0 : lastVolume;   // ניגון ישיר של הקובץ (לא דרך AudioContext) — עובד גם מ-file:// בלי השתקת CORS
+                document.body.appendChild(audioEl);
+
+                // ניגון-גישוש שקט לשחרור המדיניות, ואז איפוס — כדי שהמנגינה לא תישמע לפני שהמסך נפתח
+                audioEl.muted = true;
+                const prime = audioEl.play();
+                if (prime && prime.then) {
+                    prime.then(() => {
+                        if (!trackStarted) { audioEl.pause(); audioEl.currentTime = 0; audioEl.muted = false; }
+                    }).catch(() => { audioEl.muted = false; });
+                } else {
+                    if (!trackStarted) { try { audioEl.pause(); audioEl.currentTime = 0; } catch(e){} audioEl.muted = false; }
+                }
+            }
+
+            /* הניגון האמיתי של המנגינה מתחילת המופע — נקרא כשהמסך נפתח (הפתיחה). */
+            function startTrack() {
+                if (!started) init();
+                trackStarted = true;
+                trackWallStart = Date.now();   // עוגן שעון-קיר — הזיקוקים ימשיכו לפי זה גם אם האודיו חסום
+                if (ctx && ctx.state === 'suspended') ctx.resume();
+                if (audioEl) {
+                    audioEl.muted = false;
+                    audioEl.volume = muted ? 0 : lastVolume;
+                    try { audioEl.currentTime = 0; } catch(e){}
+                    audioEl.play().catch(() => {});
+                }
+            }
+
+            function resume() {
+                if (ctx && ctx.state === 'suspended') ctx.resume();
+                // מחדשים ניגון רק אם המנגינה כבר הוחלה (אחרי פתיחת המסך) — כדי לא להתחיל אותה מוקדם מדי.
+                // אם היא משתחררת באיחור (הייתה חסומה) — מדלגים לנקודה שבה המופע נמצא לפי שעון-הקיר,
+                // כדי שהמנגינה והזיקוקים שנותרו יישארו מסונכרנים.
+                if (trackStarted && audioEl && audioEl.paused) {
+                    const elapsed = (Date.now() - trackWallStart) / 1000;
+                    if (elapsed > 0.4) { try { audioEl.currentTime = elapsed; } catch(e){} }
+                    audioEl.play().catch(() => {});
+                }
+            }
+
+            /* exact playback position of the real track — used to fire fireworks at pre-analyzed timestamps.
+               אם האודיו חסום (מדיניות autoplay, אין מחווה בחלון ההקרנה) — נופלים לשעון-קיר מרגע פתיחת המסך,
+               כך שהזיקוקים תמיד יורים בזמן; המנגינה מצטרפת ברגע שמחווה משחררת אותה (resume). */
+            function getCurrentTime() {
+                if (audioEl && !audioEl.paused && audioEl.currentTime > 0.05) return audioEl.currentTime;
+                return trackStarted ? (Date.now() - trackWallStart) / 1000 : 0;
+            }
+
+            /* one-shot synthesized punch layered under the real track at the big drop moment */
+            function dropHit() {
+                if (!ctx) return;
+                const now = ctx.currentTime;
+                const bass = ctx.createOscillator();
+                bass.type = 'sine';
+                bass.frequency.setValueAtTime(120, now);
+                bass.frequency.exponentialRampToValueAtTime(32, now + 0.5);
+                const bassGain = ctx.createGain();
+                bassGain.gain.setValueAtTime(0.8, now);
+                bassGain.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
+                bass.connect(bassGain).connect(masterGain);
+                bass.start(now); bass.stop(now + 1.2);
+            }
+
+            /* bigger, deeper punch for the final firework that transitions into the next screen */
+            function bigBoom() {
+                if (!ctx) return;
+                const now = ctx.currentTime;
+                const bass = ctx.createOscillator();
+                bass.type = 'sine';
+                bass.frequency.setValueAtTime(150, now);
+                bass.frequency.exponentialRampToValueAtTime(26, now + 0.75);
+                const bassGain = ctx.createGain();
+                bassGain.gain.setValueAtTime(1, now);
+                bassGain.gain.exponentialRampToValueAtTime(0.001, now + 1.7);
+                bass.connect(bassGain).connect(masterGain);
+                bass.start(now); bass.stop(now + 1.8);
+
+                const bufferSize = ctx.sampleRate * 1.6;
+                const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 1.6);
+                const noise = ctx.createBufferSource();
+                noise.buffer = buffer;
+                const noiseFilter = ctx.createBiquadFilter();
+                noiseFilter.type = 'highpass';
+                noiseFilter.frequency.value = 500;
+                const noiseGain = ctx.createGain();
+                noiseGain.gain.value = 0.7;
+                noise.connect(noiseFilter).connect(noiseGain).connect(masterGain);
+                noise.start(now);
+            }
+
+            function setVolume(v) { lastVolume = v; if (!muted) { if (audioEl) audioEl.volume = v; if (masterGain) masterGain.gain.value = v; } }
+            function setMuted(m) { muted = m; if (audioEl) audioEl.volume = m ? 0 : lastVolume; if (masterGain) masterGain.gain.value = m ? 0 : lastVolume; }
+
+            /* האם המנגינה באמת מתנגנת בפועל (ולא רק "התבקשה") — משמש לדיווח סטטוס למפעיל */
+            function isPlaying() { return !!(audioEl && !audioEl.paused && audioEl.currentTime > 0.05); }
+
+            return { init, startTrack, resume, getCurrentTime, dropHit, bigBoom, setVolume, setMuted, isPlaying };
+        })();
+
+        /* ===== DECORATIVE BACKGROUND BUBBLES (site-wide look) ===== */
+        function createBubbles() {
+            const container = document.getElementById('bubbles-container');
+            if (!container) return;
+            for(let i=0; i<15; i++){
+                const b = document.createElement('div');
+                b.className = 'bubble';
+                b.style.left = Math.random()*100 + '%';
+                b.style.width = b.style.height = Math.random()*60 + 20 + 'px';
+                b.style.animationDuration = Math.random()*10 + 10 + 's';
+                container.appendChild(b);
+            }
+        }
+        createBubbles();
+
+        /* Projection mode: hide operator panel, listen for localStorage commands only */
+        if (IS_PROJ) {
+            document.body.classList.add('projection-mode');
+            // העברת מקשים למפעיל — כדי שאפשר לנהוג את מסך הפתיחה גם מחלון ההקרנה (מראה דו-כיוונית)
+            window.addEventListener('keydown', function(e){
+                if (['Enter','Escape'].indexOf(e.key) !== -1){
+                    e.preventDefault();
+                    try{ localStorage.setItem('asd_keypress', JSON.stringify({ ts: Date.now(), key: e.key })); }catch(_){}
+                }
+            });
+            /* ===== פתיחה: הלוגו חי על המסך עוד לפני ההתחלה, ובלחיצה — מוזיקה ופעימות ===== */
+            const intro = Klik.logoIntro(document.getElementById('kl-logo-host'));
+            (function(){
+                const stageEl = document.getElementById('main-stage');
+                const at = (seconds, fn) => setTimeout(fn, seconds * 1000);
+
+                function runShowSequence() {
+                    MusicEngine.init();
+                    MusicEngine.startTrack();   // מנגן את המנגינה מהתחלה ברגע שהמשחק נפתח
+
+                    // דיווח למפעיל האם המנגינה באמת התחילה לנגן כאן — בחלון ההקרנה בדרך כלל אין מחווה,
+                    // ולכן autoplay עלול לחסום את השמע. המפעיל (שתמיד יש לו מחווה) ינגן אצלו כגיבוי.
+                    setTimeout(() => {
+                        try { localStorage.setItem('asd_music_status', JSON.stringify({ ts: Date.now(), playing: MusicEngine.isPlaying() })); } catch(e){}
+                    }, 500);
+
+                    // הזמנים נמדדו מהשיר עצמו: כאן המכות החזקות
+                    [7.523, 8.6, 9.658, 10.536].forEach((s) => at(s, () => intro.pulse()));
+                    at(7.523, () => { stageEl.classList.add('dropped'); MusicEngine.dropHit(); });
+                    at(14.028, () => { intro.pulse(); MusicEngine.bigBoom(); });
+                    at(15.4, () => document.getElementById('transition-flash').classList.add('bloom'));
+                }
+
+                new MutationObserver(() => {
+                    if (stageEl.classList.contains('open') && !stageEl.dataset.showStarted) {
+                        stageEl.dataset.showStarted = 'true';
+                        runShowSequence();
+                    }
+                }).observe(stageEl, { attributes: true, attributeFilter: ['class'] });
+            })();
+
+            // best-effort autoplay: the first real gesture in this window must ACTUALLY create + start the
+            // audio (init), not just resume() — resume() is a no-op until init() has run, so if we only
+            // resumed here the AudioContext/<audio> would still be created later by the show sequence WITHOUT
+            // a gesture and get blocked by autoplay policy. Initializing during the gesture primes playback.
+            function unlockAudioOnGesture() { try { MusicEngine.init(); MusicEngine.resume(); } catch(e){} }
+            ['pointerdown', 'click', 'keydown', 'touchstart'].forEach(evt =>
+                window.addEventListener(evt, unlockAudioOnGesture, { passive: true })
+            );
+            window.setMusicMuted = function(m) { MusicEngine.setMuted(m); MusicEngine.resume(); };
+            window.setMusicVolumeRemote = function(v) { MusicEngine.setVolume(v); MusicEngine.resume(); };
+            // מאפשר למעטפת ההקרנה (projection.html) לשחרר את השמע ממחווה אמיתית שקורית עליה.
+            // חשוב: init() (יצירת ה-AudioContext וה-<audio> וקריאת play) חייב לרוץ בתוך המחווה עצמה,
+            // אחרת מדיניות ה-autoplay תחסום את הניגון כשהמופע יתחיל מאוחר יותר (שינוי class תכנותי, בלי מחווה).
+            window.resumeAudio = function() { try { MusicEngine.init(); MusicEngine.resume(); } catch(e){} };
+            // חוזה עוצמת ההקרנה: המעטפת (projection.html) מפעילה סליידר עוצמה יחיד ומעביר את הערך פנימה.
+            // כאן הוא מנתב למנוע המוזיקה של הלובי (0..1).
+            window.setProjectionVolume = function(v) { try { MusicEngine.setVolume(v); } catch(e){} };
+
+            // update welcome title
+            const titleEl = document.getElementById('welcome-title');
+            if (titleEl) titleEl.innerText = 'ברוכים הבאים - "' + gameName + '"';
+
+            // read game code immediately from localStorage (already set by operator)
+            function applyCode(code) {
+                const el = document.getElementById('game-code-display');
+                if (el) el.innerText = code;
+            }
+            try {
+                const stored = localStorage.getItem('asd_code');
+                if (stored) { const p = JSON.parse(stored); if (p.code) applyCode(p.code); }
+            } catch(e) {}
+
+            window.addEventListener('storage', function(e) {
+                if (e.key === 'asd_class' && e.newValue) {
+                    try {
+                        const p = JSON.parse(e.newValue);
+                        const el = document.getElementById(p.id);
+                        if (el) el.classList.add(p.cls);
+                    } catch(err) {}
+                }
+                if (e.key === 'asd_navigate' && e.newValue) {
+                    try {
+                        const p = JSON.parse(e.newValue);
+                        // if the finale bloom already covers the screen — cut immediately (invisible);
+                        // otherwise (operator skipped early) run a faster bloom, then cut
+                        const tf = document.getElementById('transition-flash');
+                        let wait = 150;
+                        if (!tf.classList.contains('bloom')) { tf.style.transitionDuration = '1.05s'; tf.classList.add('bloom'); wait = 1150; }
+                        setTimeout(() => { window.location.href = p.url; }, wait);
+                    } catch(err) {}
+                }
+                if (e.key === 'asd_code' && e.newValue) {
+                    try {
+                        const p = JSON.parse(e.newValue);
+                        applyCode(p.code);
+                    } catch(err) {}
+                }
+                if (e.key === 'asd_music' && e.newValue) {
+                    try {
+                        const p = JSON.parse(e.newValue);
+                        if (p.type === 'mute') window.setMusicMuted(p.value);
+                        if (p.type === 'volume') window.setMusicVolumeRemote(p.value);
+                    } catch(err) {}
+                }
+            });
+            // stop — no operator logic
+        } else {
+        (function() {
+            /* ===== OPERATOR ONLY below ===== */
+
+            /* explicit approval before we pop the projection window and ask to move it to the projector —
+               a page-styled card instead of a native browser dialog. The button click is itself the user
+               gesture that lets window.open succeed right afterward. */
+            document.getElementById('approve-btn').addEventListener('click', function() {
+                document.getElementById('approve-overlay').classList.add('hidden');
+                initOperator();
+            });
+
+            function initOperator() {
+
+            /* התחלת משחק מהלובי → מאפסים את דגל "הפילוחים הוצגו" כדי שהפילוחים ירוצו ראשונים בכל הרצה */
+            try { sessionStorage.removeItem('segments_done'); } catch(e){}
+
+            /* Open / reuse projection window — navigate it to the PROJECTION SHELL (projection.html).
+               The shell holds a single fullscreen <iframe> that swaps between the projection pages, so
+               fullscreen (applied to the shell) persists across the whole game, between all pages. */
+            const projWin = window.open('', 'projection_window',
+                'width=' + screen.width + ',height=' + screen.height + ',left=0,top=0');
+            projWin.location.href = 'projection.html';
+
+            /* ===== BACKGROUND MUSIC REMOTE CONTROL (this panel controls the projection window) ===== */
+            function sendToProjection(type, value) {
+                try {
+                    if (type === 'mute' && projWin && !projWin.closed && typeof projWin.setMusicMuted === 'function') {
+                        projWin.setMusicMuted(value); return;
+                    }
+                    if (type === 'volume' && projWin && !projWin.closed && typeof projWin.setMusicVolumeRemote === 'function') {
+                        projWin.setMusicVolumeRemote(value); return;
+                    }
+                } catch(e) {}
+                localStorage.setItem('asd_music', JSON.stringify({ ts: Date.now(), type, value }));
+            }
+
+            /* ===== AUTO MUSIC FALLBACK =====
+               המנגינה מנוגנת בחלון ההקרנה, אבל שם בדרך כלל אין מחוות משתמש — אז autoplay חוסם אותה.
+               לחלון המפעיל תמיד יש מחווה (Enter/קליק שהתחילו את המופע), ושני החלונות על אותו מחשב/רמקולים,
+               לכן אם ההקרנה מדווחת שהשמע חסום (או לא מדווחת כלל תוך 2 שניות) — מנגנים את אותה מנגינה כאן. */
+            let fallbackAudio = null;        // אלמנט השמע המקומי כשהגיבוי פעיל (null = ההקרנה מנגנת כרגיל)
+            let fallbackTimer = null;
+            let musicStatusResolved = false; // התקבלה הכרעה (סטטוס מההקרנה או timeout) — לא מכריעים פעמיים
+
+            function currentOpVolume() {
+                const slider = document.getElementById('music-volume');
+                return slider ? Number(slider.value) / 100 : 0.6;
+            }
+            function opIsMuted() {
+                const btn = document.getElementById('music-mute-btn');
+                return !!(btn && btn.dataset.muted === 'true');
+            }
+
+            function startLocalMusicFallback() {
+                if (fallbackAudio) return;   // לכל היותר פעם אחת
+                // משתיקים את ההקרנה — שמחווה מאוחרת שם לא תגרום למוזיקה כפולה
+                sendToProjection('mute', true);
+                fallbackAudio = document.createElement('audio');
+                fallbackAudio.src = BG_MUSIC_DATA_URI;
+                fallbackAudio.preload = 'auto';
+                fallbackAudio.volume = opIsMuted() ? 0 : currentOpVolume();
+                document.body.appendChild(fallbackAudio);
+                fallbackAudio.play().catch(() => {});
+            }
+
+            function armMusicFallback() {
+                if (fallbackTimer || musicStatusResolved) return;
+                fallbackTimer = setTimeout(() => {
+                    // לא הגיע שום דיווח מההקרנה תוך 2 שניות — מניחים שהשמע שם חסום
+                    if (!musicStatusResolved) { musicStatusResolved = true; startLocalMusicFallback(); }
+                }, 2000);
+            }
+
+            function onMusicStatus(p) {
+                if (musicStatusResolved) return;
+                musicStatusResolved = true;
+                if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
+                if (p && p.playing === false) startLocalMusicFallback();
+                // playing:true — ההקרנה מנגנת כמתוכנן, לא עושים כלום
+            }
+
+            window.toggleMusicMute = function() {
+                const btn = document.getElementById('music-mute-btn');
+                const willMute = btn.dataset.muted !== 'true';
+                btn.dataset.muted = willMute ? 'true' : 'false';
+                btn.innerText = willMute ? '🔇' : '🔊';
+                if (fallbackAudio) { fallbackAudio.volume = willMute ? 0 : currentOpVolume(); return; }
+                sendToProjection('mute', willMute);
+            };
+
+            window.setMusicVolume = function(v) {
+                if (fallbackAudio) { if (!opIsMuted()) fallbackAudio.volume = Number(v) / 100; return; }
+                sendToProjection('volume', Number(v) / 100);
+            };
+
+            function projClass(id, cls) {
+                // try direct DOM first (same-origin), fallback to localStorage
+                try {
+                    if (projWin && !projWin.closed)
+                        projWin.document.getElementById(id).classList.add(cls);
+                } catch(e) {
+                    localStorage.setItem('asd_class', JSON.stringify({ ts: Date.now(), id, cls }));
+                }
+            }
+
+            /* Wait for projection to load, then fetch the code — this runs independently of the Enter/start gate */
+            function waitAndInit() {
+                const poll = setInterval(() => {
+                    try {
+                        if (projWin.document && projWin.document.getElementById('main-stage')) {
+                            clearInterval(poll);
+                            fetchAndInit();
+                        }
+                    } catch(e) {}
+                }, 60);
+                setTimeout(() => { clearInterval(poll); fetchAndInit(); }, 400);
+            }
+            waitAndInit();
+
+            let initDone = false;
+            function fetchAndInit() {
+                if (initDone) return;
+                initDone = true;
+                (async () => {
+                    let gameNum = "12345";
+                    // המשחק של המשתמש הזה (שני משתמשים יכולים לתת לשני משחקים אותו שם); עד 3 ניסיונות אם הרשת נופלת
+                    const me = sessionStorage.getItem('user_id_number') || localStorage.getItem('user_id');
+                    for (let attempt = 0; attempt < 3; attempt++) {
+                        try {
+                            let q = supabaseClient.from('active_games').select('game_number').eq('game_name', gameName);
+                            if (me) q = q.eq('creator_id', me);
+                            let { data, error } = await q.order('id', { ascending: false }).limit(1).maybeSingle();
+                            if (!error && !data && me) {   // משחק ישן בלי יוצר רשום — לפי השם בלבד
+                                ({ data, error } = await supabaseClient.from('active_games').select('game_number')
+                                    .eq('game_name', gameName).order('id', { ascending: false }).limit(1).maybeSingle());
+                            }
+                            if (error) throw error;
+                            if (data && data.game_number) {
+                                gameNum = data.game_number;
+                                sessionStorage.setItem('current_game_number', gameNum);
+                                try { localStorage.setItem('current_game_number', gameNum); } catch(e){}  // שיתוף עם חלון ההקרנה
+                                // משחק חדש מתחיל: ההצבעה בטלפון סגורה עד שהשאלה הראשונה נפתחת (אם נשארה פתוחה מהרצה קודמת)
+                                supabaseClient.from('active_games').update({ accept_answers: false }).eq('game_number', gameNum).then(() => {}, () => {});
+                            }
+                            break;
+                        } catch(e) { await new Promise(r => setTimeout(r, 1500)); }
+                    }
+
+                    document.getElementById('op-game-name').innerText = `"${gameName}"`;
+                    document.getElementById('op-code').innerText = `קוד: ${gameNum}`;
+
+                    /* Send code to projection via localStorage */
+                    localStorage.setItem('asd_code', JSON.stringify({ code: gameNum }));
+                })();
+            }
+
+            /* ===== SHOW START — gated on the operator's own Enter press, not on a timer ===== */
+            let showStarted = false;
+            let navDone = false;
+
+            function beginShow() {
+                if (showStarted) return;
+                showStarted = true;
+                window.klikShowStarted = true;
+                // מכאן מתחילה ההרצה: תשובות מלפני כן (חזרות קודמות של אותו משחק) לא ייספרו בתוצאות ובניקוד
+                try {
+                    const gn = sessionStorage.getItem('current_game_number') || localStorage.getItem('current_game_number');
+                    if (gn) localStorage.setItem('klik_run_start:' + gn, String(Date.now()));
+                } catch(e){}
+
+                document.getElementById('enter-hint-text').innerText = 'דלג כעת לדף השאלות הפעיל';
+                document.getElementById('op-timer').innerHTML =
+                    'עוד <span class="secs" id="op-countdown">15</span> שניות — מעבר אוטומטי לשאלות';
+
+                projClass('main-stage', 'open'); // opens the curtain + starts the music on the projection side
+                armMusicFallback();              // אם ההקרנה תדווח שהשמע חסום (או תשתוק 2 שניות) — ננגן כאן
+
+                let remaining = 15;
+                const countEl = document.getElementById('op-countdown');
+                const tick = setInterval(() => {
+                    remaining--;
+                    if (countEl) countEl.innerText = Math.max(0, remaining);
+                    if (remaining <= 0) clearInterval(tick);
+                }, 1000);
+
+                setTimeout(() => projClass('main-stage', 'focus-stage'), 5000);
+                setTimeout(() => projClass('info-panel', 'show'),        7500);
+                setTimeout(() => { doNavigate(); }, 18300); // real boom at 14.028s + rocket rise + pieces spreading + growing + final seal
+            }
+
+            function doNavigate() {
+                if (navDone) return;
+                navDone = true;
+                // the projection covers itself with the next-page bloom; cut the operator shortly after
+                localStorage.setItem('asd_navigate', JSON.stringify({ ts: Date.now(), url: 'game-live.html?mode=projection' }));
+                setTimeout(() => { window.location.href = 'game-live.html'; }, 350);
+            }
+
+            /* ===== ENTER: first press starts the show, second press skips ahead ===== */
+            window.addEventListener('keydown', e => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (!showStarted) beginShow();
+                    else doNavigate();
+                }
+            });
+            /* מקשים שהועברו מחלון ההקרנה — מריצים אותם כאילו הוקשו במפעיל (שליטה דו-כיוונית במסך הפתיחה) */
+            window.addEventListener('storage', function(e){
+                if (e.key === 'asd_keypress' && e.newValue){
+                    try{ const p = JSON.parse(e.newValue); window.dispatchEvent(new KeyboardEvent('keydown', { key: p.key, bubbles: true })); }catch(_){}
+                }
+                /* דיווח מההקרנה האם המנגינה באמת מתנגנת שם — רלוונטי רק אחרי שהמופע התחיל */
+                if (e.key === 'asd_music_status' && e.newValue && showStarted){
+                    try{ onMusicStatus(JSON.parse(e.newValue)); }catch(_){}
+                }
+            });
+            } // end initOperator()
+        })();
+        } // end else (operator-only block)
+    </script>
+    <script>
+        Klik.background({ dim: 0.3, info: { game: gameName, code: sessionStorage.getItem('current_game_number') || localStorage.getItem('current_game_number') } });
+        Klik.nextStep(() => {
+            if (!document.getElementById('approve-overlay').classList.contains('hidden'))
+                return { label: 'פתח את חלון התצוגה', run: () => document.getElementById('approve-btn').click() };
+            return { label: window.klikShowStarted ? 'דלג לשאלות' : 'מתחילים!', run: Klik.pressEnter };
+        }, { game: gameName });
+    </script>
+</body>
+</html>

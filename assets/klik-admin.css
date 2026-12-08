@@ -1,0 +1,77 @@
+/* העיצוב של "הקליק המנצח" לדפי הניהול (כניסה, האזור האישי, יצירת משחק, הוספת שאלות...).
+   נטען אחרי הסגנון של כל דף ומחליף רק צבעים, רקעים ומסגרות — הפריסה של כל דף נשארת כמו שהיא. */
+html.ka { background: #030824; }
+html.ka body {
+  background: radial-gradient(ellipse at 50% 30%, #14398f 0%, #081552 48%, #030824 100%) fixed !important;
+  animation: none !important; color: #fff !important;
+}
+html.ka #bubbles-container, html.ka .bubbles, html.ka .bubble { display: none !important; }
+
+/* כרטיסים ומכולות */
+html.ka .card, html.ka .container, html.ka .dashboard-card, html.ka .modal-card, html.ka .modal-box,
+html.ka .q-card, html.ka .game-item, html.ka .sidebar, html.ka .main-area .q-card, html.ka header {
+  background: linear-gradient(160deg, rgba(16,40,110,.92), rgba(4,10,42,.95)) !important;
+  border: 1px solid rgba(255,216,103,.45) !important;
+  box-shadow: 0 20px 50px rgba(0,0,20,.55), 0 0 30px rgba(47,123,255,.18) !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  color: #fff;
+}
+/* בדף "האזור האישי" .container הוא רק מסגרת פריסה, לא כרטיס */
+html.ka-dashboard .container { background: none !important; border: 0 !important; box-shadow: none !important; }
+html.ka-dashboard .action-grid .card { color: #fff !important; }
+html.ka .wrap .card, html.ka .game-item, html.ka .q-card { border-color: rgba(255,216,103,.3) !important; }
+html.ka .game-item:hover, html.ka .action-grid .card:hover { border-color: #ffd867 !important; box-shadow: 0 0 0 1px #ffd867, 0 18px 40px rgba(0,0,20,.6) !important; }
+html.ka .modal-overlay { background: rgba(2,6,30,.82) !important; }
+
+/* כותרות */
+html.ka h1, html.ka h2, html.ka .welcome-title h1, html.ka .section-title, html.ka .welcome-text { color: #ffe489 !important; text-shadow: 0 0 18px rgba(47,123,255,.6) !important; }
+html.ka .game-name, html.ka .card h3 { color: #fff !important; }
+html.ka label { color: #cfe0ff !important; }
+
+/* שדות */
+html.ka input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), html.ka textarea, html.ka select {
+  background: rgba(3,8,36,.85) !important; color: #fff !important;
+  border: 1px solid #4e6fc0 !important;
+}
+html.ka input::placeholder, html.ka textarea::placeholder { color: #8ea6d8 !important; }
+html.ka input:focus, html.ka textarea:focus, html.ka select:focus { border-color: #ffd867 !important; box-shadow: 0 0 0 3px rgba(255,216,103,.25) !important; outline: none !important; }
+html.ka input:disabled { opacity: .6; }
+html.ka select option { background: #0a1650 !important; color: #fff !important; }
+html.ka input[type=checkbox], html.ka input[type=radio] { accent-color: #ffd867; }
+
+/* כפתור ראשי: זהב */
+html.ka .btn-login, html.ka .btn-submit, html.ka .btn-reset, html.ka .btn-verify, html.ka .btn-save,
+html.ka .btn-start, html.ka .btn-create, html.ka .btn-confirm, html.ka .btn-play, html.ka .btn-add {
+  background: linear-gradient(180deg, #fff6cf, #ffd867 55%, #d49a1e) !important;
+  color: #14213d !important; border: 1px solid #fff6cf !important;
+  box-shadow: 0 8px 22px rgba(0,0,20,.5) !important; font-weight: 800 !important;
+}
+html.ka .btn-login:hover, html.ka .btn-submit:hover, html.ka .btn-save:hover, html.ka .btn-start:hover,
+html.ka .btn-create:hover, html.ka .btn-play:hover, html.ka .btn-add:hover, html.ka .btn-confirm:hover { filter: brightness(1.07); }
+html.ka .btn-reset:disabled, html.ka .btn-save:disabled, html.ka .btn[disabled] { filter: grayscale(.8) brightness(.7); }
+
+/* בדף ניהול המשחק יש הרבה כפתורי הוספה — זהב לכולם מסנוור, אז הם כחולים */
+html.ka-create-game .sidebar .btn-add { background: linear-gradient(180deg, #2a5bd7, #173a9c) !important; color: #fff !important; border: 1px solid #5d8bff !important; }
+
+/* כפתור משני: כחול */
+html.ka .btn-register, html.ka .btn-edit, html.ka .btn-cancel, html.ka .btn-back, html.ka .back-btn,
+html.ka .logout-btn, html.ka .btn-add-ans, html.ka .btn-mini, html.ka .btn-action:not(.btn-play),
+html.ka .names-actions .btn, html.ka .toolbar .btn:not(.btn-save), html.ka .footer-actions .btn:not(.btn-save) {
+  background: linear-gradient(180deg, #2a5bd7, #173a9c) !important; color: #fff !important;
+  border: 1px solid #5d8bff !important;
+}
+html.ka .btn-delete, html.ka .btn-remove { background: linear-gradient(180deg, #d84a4a, #9c1f2a) !important; color: #fff !important; border: 1px solid #ff8a8a !important; }
+
+/* לשוניות (עריכת שאלה / תמונה / וידאו) */
+html.ka .tab-btn { background: rgba(3,8,36,.7) !important; color: #cfe0ff !important; border: 1px solid #3c5aa8 !important; }
+html.ka .tab-btn.active { background: linear-gradient(180deg, #fff6cf, #ffd867 55%, #d49a1e) !important; color: #14213d !important; border-color: #fff6cf !important; }
+
+/* קישורים */
+html.ka a.link, html.ka .link, html.ka .login-link, html.ka .back-link, html.ka .links-container a { color: #ffe489 !important; }
+
+/* הודעות */
+html.ka #toast { box-shadow: 0 10px 30px rgba(0,0,20,.6) !important; }
+
+/* לוגו המותג (דף הבית, כניסה, הרשמה) */
+.ka-logo { display: block; width: 120px; height: 120px; margin: 0 auto 6px; filter: drop-shadow(0 0 22px rgba(47,123,255,.8)); }
+.ka-brand { display: block; text-align: center; font-weight: 900; font-size: 1.15rem; color: #ffe489; letter-spacing: .5px; margin-bottom: 14px; }

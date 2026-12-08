@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" class="ka ka-create-game">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ניהול משחק - הקליק המנצח</title>
+    <script src="assets/vendor/supabase.js"></script>
+    <script src="assets/klik-auth.js"></script>
+    <script src="assets/site-common.js"></script>
+    <script>requireLogin();   /* דף למשתמש מחובר בלבד */</script>
+    <!-- SheetJS נטען לפי דרישה (בלחיצה על ייצוא/ייבוא) כדי לא לעכב את טעינת השאלות -->
+
+    <link rel="stylesheet" href="assets/vendor/fa.css">
+    <style>
+        :root { 
+            --accent: #23a6d5; 
+            --glass: rgba(255, 255, 255, 0.1);
+            --bg-gradient: linear-gradient(-45deg, #ee7752, #e73c7e, #23a6d5, #23d5ab);
+        }
+
+        body { 
+            margin: 0; font-family: 'Segoe UI', sans-serif; 
+            background: var(--bg-gradient); background-size: 400% 400%; animation: gradient 15s ease infinite;
+            color: white; display: flex; height: 100vh; overflow: hidden; position: relative;
+        }
+
+        @keyframes gradient { 0% {background-position: 0% 50%;} 50% {background-position: 100% 50%;} 100% {background-position: 0% 50%;} }
+
+        /* בועות ברקע */
+        #bubbles-container { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+        .bubble { position: absolute; bottom: -100px; background: rgba(255, 255, 255, 0.1); border-radius: 50%; animation: rise infinite linear; }
+        @keyframes rise { from { transform: translateY(0); opacity: 0.5; } to { transform: translateY(-120vh); opacity: 0; } }
+
+        /* מודאל מחיקה ועיצוב כללי */
+        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); backdrop-filter: blur(15px); display: flex; justify-content: center; align-items: center; z-index: 1000; }
+        .modal-card { 
+            background: rgba(255, 255, 255, 0.15); padding: 40px; border-radius: 25px; 
+            border: 1px solid rgba(255,255,255,0.2); text-align: center; width: 420px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+        }
+
+        /*Sidebar*/
+        .sidebar {
+            width: 300px; background: rgba(0, 0, 0, 0.3); backdrop-filter: blur(10px);
+            padding: 18px; border-left: 1px solid var(--glass); display: flex;
+            flex-direction: column; gap: 10px; z-index: 1; overflow-y: auto;
+        }
+        /* פס גלילה דק כשהתוכן גדול מהמסך */
+        .sidebar::-webkit-scrollbar { width: 6px; }
+        .sidebar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.25); border-radius: 4px; }
+        .btn-add {
+            padding: 11px 15px; border-radius: 13px; border: 1px solid var(--glass); font-size: 0.95rem; flex-shrink: 0;
+            background: var(--glass); color: white; cursor: pointer; transition: 0.4s;
+            text-align: right; display: flex; align-items: center; gap: 12px; text-decoration: none;
+        }
+        .btn-add:hover { background: white; color: #e73c7e; transform: translateX(-10px); }
+
+        /* כפתורי קבצים קומפקטיים - קטנים מכפתורי הוספת השאלות, 2 בשורה */
+        .btn-mini-row { display: flex; flex-wrap: wrap; gap: 8px; flex-shrink: 0; }
+        .btn-mini {
+            flex: 1 1 calc(50% - 4px); min-width: 0; box-sizing: border-box;
+            padding: 7px 9px; border-radius: 10px; border: 1px solid var(--glass);
+            font-size: 0.85rem; background: var(--glass); color: white; cursor: pointer;
+            transition: 0.3s; display: flex; align-items: center; justify-content: center;
+            gap: 6px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .btn-mini i { font-size: 0.8rem; flex-shrink: 0; }
+        .btn-mini:hover { background: white; color: #e73c7e; }
+
+        /*Main Content*/
+        .main-area { flex-grow: 1; padding: 40px; overflow-y: auto; z-index: 1; }
+        .q-card { 
+            background: var(--glass); padding: 20px; border-radius: 18px; margin-bottom: 15px; 
+            display: flex; justify-content: space-between; align-items: center;
+            backdrop-filter: blur(5px); border: 1px solid var(--glass);
+        }
+        .icon-btn { 
+            cursor: pointer; 
+            width: 34px; height: 34px;
+            display: inline-flex; align-items: center; justify-content: center;
+            border-radius: 10px;
+            font-size: 0.85rem; 
+            transition: all 0.25s ease;
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.15);
+            backdrop-filter: blur(6px);
+            color: rgba(255,255,255,0.75);
+            margin: 0 3px;
+        }
+        .icon-btn:hover { 
+            transform: translateY(-2px); 
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+        .icon-btn.move-btn:hover  { background: rgba(35, 166, 213, 0.35); color: #a8eaff; border-color: rgba(35,166,213,0.4); }
+        .icon-btn.edit-btn:hover  { background: rgba(255, 193, 7,  0.35); color: #ffe082; border-color: rgba(255,193,7, 0.4); }
+        .icon-btn.del-btn:hover   { background: rgba(255, 82,  82,  0.35); color: #ffcdd2; border-color: rgba(255,82,82, 0.4); }
+
+        .hidden { display: none !important; }
+        
+        .btn-confirm { padding: 10px 20px; border-radius: 10px; border: none; cursor: pointer; font-weight: bold; transition: 0.3s; }
+
+        /* תווית סוג שאלה */
+        .type-badge {
+            display: inline-flex; align-items: center; justify-content: center;
+            padding: 5px 14px; border-radius: 50px; font-size: 0.78rem; font-weight: bold;
+            backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.3);
+            white-space: nowrap; letter-spacing: 0.5px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+            flex-shrink: 0;
+        }
+        .type-regular  { background: rgba(35, 166, 213, 0.25); color: #a8eaff; }
+        .type-poll     { background: rgba(255, 193, 7,  0.25); color: #ffe082; }
+        .type-image    { background: rgba(76, 175, 80,  0.25); color: #b9f6ca; }
+        .type-video    { background: rgba(244, 67, 54,  0.25); color: #ffcdd2; }
+        .type-segment  { background: rgba(156, 39, 176, 0.25); color: #e1bee7; }
+
+        /* כותרת-מפריד בין קטעים */
+        .section-divider {
+            font-size: 0.85rem; font-weight: bold; letter-spacing: 1px; opacity: 0.7;
+            margin: 20px 0 10px; padding-right: 5px;
+        }
+    </style>
+    <link rel="stylesheet" href="assets/klik-admin.css">
+</head>
+<body>
+
+    <div id="bubbles-container"></div>
+
+    <div class="sidebar">
+        <div id="user-greeting" style="font-size: 1.3rem; font-weight: bold;">שלום, ...</div>
+        <hr style="width:100%; opacity:0.2;">
+        <a href="add-q-text.html" class="btn-add"><i class="fas fa-font"></i> שאלה רגילה</a>
+        <a href="add-q-poll.html" class="btn-add"><i class="fas fa-poll"></i> שאלת סקר</a>
+        <a href="add-q-image.html" class="btn-add"><i class="fas fa-image"></i> שאלה עם תמונה</a>
+        <a href="add-q-video.html" class="btn-add"><i class="fas fa-video"></i> שאלה עם וידאו</a>
+        <a href="add-q-segment.html" class="btn-add"><i class="fas fa-chart-pie"></i> הוספת פילוח</a>
+
+        <hr style="width:100%; opacity:0.2;">
+        <div class="btn-mini-row">
+            <div onclick="exportToExcel()" class="btn-mini" title="ייצוא השאלות לאקסל"><i class="fas fa-file-excel"></i> ייצוא לאקסל</div>
+            <div onclick="document.getElementById('excel-import-input').click()" class="btn-mini" title="ייבוא שאלות מאקסל"><i class="fas fa-file-upload"></i> ייבוא מאקסל</div>
+            <div onclick="downloadTemplate()" class="btn-mini" title="הורדת תבנית ריקה לשאלות"><i class="fas fa-file-download"></i> תבנית שאלות</div>
+        </div>
+        <input type="file" id="excel-import-input" accept=".xlsx,.xls" class="hidden" onchange="importFromExcel(event)">
+
+        <div class="btn-mini-row">
+            <div onclick="document.getElementById('names-import-input').click()" class="btn-mini" title="העלאת רשימת שמות (טלפון + שם)"><i class="fas fa-address-book"></i> העלאת שמות</div>
+            <div onclick="downloadNamesTemplate()" class="btn-mini" title="הורדת תבנית אקסל לרשימת השמות"><i class="fas fa-file-download"></i> תבנית שמות</div>
+            <div onclick="window.location.href='names-editor.html'" class="btn-mini" title="צפייה ועריכה של כל המספרים והשמות המוגדרים במערכת"><i class="fas fa-user-edit"></i> עריכת שמות</div>
+        </div>
+        <input type="file" id="names-import-input" accept=".xlsx,.xls,.csv" class="hidden" onchange="importNames(event)">
+
+        <div onclick="window.location.href='scoring-settings.html'" class="btn-add"><i class="fas fa-sliders-h"></i> ⚙️ הגדרות ניקוד</div>
+
+        <div style="margin-top: auto;">
+            <div onclick="confirmRedirect()" style="
+                padding: 13px 16px;
+                border-radius: 14px;
+                cursor: pointer;
+                transition: 0.3s ease;
+                text-align: right;
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                color: white;
+                font-weight: bold;
+                font-size: 1.15rem;
+                margin-bottom: 10px;
+                flex-shrink: 0;
+                /* אפקט זכוכית וצבע כחול-סגול מהתמונה */
+                background: rgba(110, 114, 169, 0.15); /* גוון כחול-סגול שקוף */
+                backdrop-filter: blur(15px);
+                -webkit-backdrop-filter: blur(15px);
+                border: 1px solid rgba(255, 255, 255, 0.1);
+                box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+            " onmouseover="this.style.background='rgba(110, 114, 169, 0.3)'; this.style.transform='translateY(-3px)'; this.style.boxShadow='0 8px 30px rgba(255, 0, 255, 0.2)'" onmouseout="this.style.background='rgba(110, 114, 169, 0.15)'; this.style.transform='translateY(0)'; this.style.boxShadow='0 4px 15px rgba(0, 0, 0, 0.1)'">
+                <i class="fas fa-gamepad" style="color: #ff00ff; font-size: 1.8rem;"></i> הפעלת המשחק
+            </div>
+            
+            <a href="dashboard.html" style="color: white; text-decoration: none;"><i class="fas fa-home"></i> חזרה לתפריט ראשי</a>
+        </div>
+    </div>
+
+    <div class="main-area">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <h1 id="game-title-display">בניית משחק</h1>
+            <div id="stats" style="background: white; color: #e73c7e; padding: 5px 20px; border-radius: 25px; font-weight: bold;">0 שאלות</div>
+        </div>
+        <div id="questions-list" style="margin-top: 30px;"></div>
+    </div>
+
+<script>
+    const supabaseClient = supabase.createClient(SB_URL, SB_KEY);
+
+    window.onload = function() {
+        createBubbles();
+        const name = localStorage.getItem('user_name');
+        if (name) document.getElementById('user-greeting').innerText = "שלום, " + name;
+
+        const activeGame = sessionStorage.getItem('current_game_name');
+        if (activeGame) {
+            const titleEl = document.getElementById('game-title-display');
+            if (titleEl) titleEl.innerText = "משחק: " + activeGame;
+            loadQuestions();
+        } else {
+            window.location.href = 'init-game.html';
+        }
+    };
+
+    function confirmRedirect() {
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay';
+        overlay.id = 'redirect-modal';
+        overlay.innerHTML = `
+            <div class="modal-card">
+                <i class="fas fa-question-circle fa-3x" style="color: #23a6d5; margin-bottom: 15px;"></i>
+                <h3>הקרנת המשחק</h3>
+                <p>האם אתה מוכן להפעיל את המשחק כעת ולהקרין אותו למשתתפים?</p>
+                <div style="display:flex; gap:15px; justify-content: center; margin-top:25px;">
+                    <button class="btn-confirm" style="background:#23d5ab; color:white;" onclick="window.location.href='operator-lobby.html'">כן, הפעל!</button>
+                    <button class="btn-confirm" style="background:rgba(255,255,255,0.2); color:white;" onclick="document.getElementById('redirect-modal').remove()">ביטול</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+    }
+
+    async function loadQuestions() {
+        const userId = sessionStorage.getItem('user_id_number') || localStorage.getItem('user_id');
+        const gameName = sessionStorage.getItem('current_game_name');
+        
+        const { data } = await supabaseClient
+            .from('game_questions')
+            .select('*')
+            .eq('creator_id', userId)
+            .eq('game_name', gameName)
+            .order('order_index', { ascending: true });
+
+        if (data) {
+            renderQuestions(data);
+        }
+    }
+
+    // מצייר את רשימת השאלות מתוך מערך בזיכרון (ללא פנייה לשרת),
+    // ושומר את המערך ב-sessionStorage כמקור האמת לסידור מחדש.
+    function renderQuestions(data) {
+        const container = document.getElementById('questions-list');
+        if (!data) return;
+
+        sessionStorage.setItem('last_loaded_questions', JSON.stringify(data));
+
+        // הפרדה: פילוחים (סוג 5) vs שאר השאלות — כל קבוצה ממוינת לפי order_index,
+        // כדי שהזזה (שמחליפה ערכי order_index) תשתקף מיד בתצוגה בלי טעינה מחדש.
+        const segments = data.filter(q => q.question_type === 5).sort((a,b) => a.order_index - b.order_index);
+        const others   = data.filter(q => q.question_type !== 5).sort((a,b) => a.order_index - b.order_index);
+
+        document.getElementById('stats').innerText = data.length + " שאלות";
+
+        function typeBadge(type) {
+            const map = {
+                1: { label: 'רגיל',  cls: 'type-regular' },
+                2: { label: 'סקר',   cls: 'type-poll'    },
+                3: { label: 'תמונה', cls: 'type-image'   },
+                4: { label: 'וידאו', cls: 'type-video'   },
+                5: { label: 'פילוח', cls: 'type-segment' },
+            };
+            const t = map[type] || { label: 'רגיל', cls: 'type-regular' };
+            return `<span class="type-badge ${t.cls}">${t.label}</span>`;
+        }
+
+        function renderCard(q, localIndex) {
+            return `
+            <div class="q-card">
+                <span style="display:flex; align-items:center; gap:12px; flex:1; min-width:0;">
+                    <strong style="white-space:nowrap;">${localIndex}.</strong>
+                    <span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escHtml(q.question_text)}</span>
+                </span>
+                <div class="q-actions" style="display:flex; align-items:center; gap:4px; flex-shrink:0;">
+                    ${typeBadge(q.question_type)}
+                    <i class="fas fa-arrow-up icon-btn move-btn" title="הזז למעלה" onclick="moveQuestion(${q.id}, 'up')"></i>
+                    <i class="fas fa-arrow-down icon-btn move-btn" title="הזז למטה" onclick="moveQuestion(${q.id}, 'down')"></i>
+                    <i class="fas fa-pen icon-btn edit-btn" title="ערוך שאלה" onclick="editQuestion(${q.id})"></i>
+                    <i class="fas fa-trash icon-btn del-btn" title="מחק שאלה" onclick="confirmDelete(${q.id})"></i>
+                </div>
+            </div>`;
+        }
+
+        let html = '';
+
+        // --- קטע פילוחים ---
+        if (segments.length > 0) {
+            html += `<div class="section-divider">📊 פילוחים (${segments.length})</div>`;
+            segments.forEach((q, i) => {
+                html += renderCard(q, i + 1);
+            });
+        }
+
+        // --- קטע שאלות ---
+        if (others.length > 0) {
+            html += `<div class="section-divider" style="margin-top:${segments.length > 0 ? '30px' : '0'};">❓ שאלות (${others.length})</div>`;
+            others.forEach((q, i) => {
+                html += renderCard(q, i + 1);
+            });
+        }
+
+        container.innerHTML = html;
+    }
+
+    // סידור מחדש אופטימי ויציב: מחליף ערכי order_index בין שתי שאלות סמוכות,
+    // מצייר מיד מהזיכרון, ושומר את שתי השורות ברקע (ללא await לפני הציור).
+    let _moveInFlight = false;
+    async function moveQuestion(questionId, direction) {
+        if (_moveInFlight) return; // הגנה מפני לחיצות כפולות מהירות
+
+        const questions = JSON.parse(sessionStorage.getItem('last_loaded_questions') || '[]');
+        if (!questions.length) return;
+
+        // מאתרים את השאלה שהוזזה במערך השטוח (מקור האמת בזיכרון)
+        const a = questions.find(q => q.id === questionId);
+        if (!a) return;
+
+        // קובעים את הקבוצה הוויזואלית של השאלה (פילוחים סוג 5 / שאר השאלות),
+        // בדיוק כפי ש-renderQuestions מפריד ומציג — וממיינים לפי order_index כמו בתצוגה.
+        const aIsSegment = a.question_type === 5;
+        const group = questions
+            .filter(q => (q.question_type === 5) === aIsSegment)
+            .sort((x, y) => x.order_index - y.order_index);
+
+        // מיקום השאלה בתוך הקבוצה; השכן הוא הפריט הסמוך באותה קבוצה ממוינת.
+        const groupPos = group.findIndex(q => q.id === questionId);
+        if (groupPos < 0) return;
+
+        let neighborPos;
+        if (direction === 'up') {
+            if (groupPos <= 0) return;                 // ראשון בקבוצה - no-op
+            neighborPos = groupPos - 1;
+        } else if (direction === 'down') {
+            if (groupPos >= group.length - 1) return;  // אחרון בקבוצה - no-op
+            neighborPos = groupPos + 1;
+        } else {
+            return;
+        }
+
+        const b = group[neighborPos];
+        if (!b) return;
+
+        _moveInFlight = true;
+
+        // החלפת ערכי order_index (יציב-שלם, לא נקודת אמצע שברירית).
+        // התצוגה ממוינת לפי order_index, לכן אין צורך לגעת בסדר המערך השטוח.
+        const aOrder = a.order_index;
+        const bOrder = b.order_index;
+        a.order_index = bOrder;
+        b.order_index = aOrder;
+
+        // ציור מיידי מהזיכרון (ללא סבב שרת)
+        renderQuestions(questions);
+
+        // שמירה ברקע של שתי השורות - לא ממתינים לפני הציור
+        Promise.all([
+            supabaseClient.from('game_questions').update({ order_index: a.order_index }).eq('id', a.id),
+            supabaseClient.from('game_questions').update({ order_index: b.order_index }).eq('id', b.id)
+        ]).then(results => {
+            // supabase לא זורק שגיאה אלא מחזיר {error} — בלי הבדיקה הזו התצוגה הראתה סדר שלא נשמר
+            const bad = results.find(r => r && r.error);
+            if (bad) throw bad.error;
+        }).catch(err => {
+            console.error('שמירת סדר נכשלה', err);
+            // גלגול אחורה של ההחלפה בזיכרון ושחזור סדר order_index
+            a.order_index = aOrder;
+            b.order_index = bOrder;
+            renderQuestions(questions);
+            showMessage('error', 'שגיאה בשמירת הסדר', 'לא ניתן היה לשמור את הסדר החדש. השינוי בוטל, נסה שוב.');
+        }).finally(() => {
+            _moveInFlight = false;
+        });
+    }
+
+    function editQuestion(id) {
+        window.location.href = `edit-question.html?id=${id}`;
+    }
+
+    function confirmDelete(id) {
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay';
+        overlay.id = 'delete-modal';
+        overlay.innerHTML = `
+            <div class="modal-card">
+                <i class="fas fa-exclamation-triangle fa-3x" style="color: #ffeb3b; margin-bottom: 15px;"></i>
+                <h3>למחוק את השאלה?</h3>
+                <p>פעולה זו היא סופית ולא ניתן לבטל אותה.</p>
+                <div style="display:flex; gap:15px; justify-content: center; margin-top:25px;">
+                    <button class="btn-confirm" style="background:#ff5252; color:white;" onclick="executeDelete(${id})">כן, מחק</button>
+                    <button class="btn-confirm" style="background:rgba(255,255,255,0.2); color:white;" onclick="closeDeleteModal()">ביטול</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+    }
+
+    function closeDeleteModal() {
+        const modal = document.getElementById('delete-modal');
+        if (modal) modal.remove();
+    }
+
+    async function executeDelete(id) {
+        await supabaseClient.from('game_questions').delete().eq('id', id);
+        closeDeleteModal();
+        loadQuestions();
+    }
+
+    /* ==================== ייצוא / ייבוא אקסל ==================== */
+
+    // מיפוי בין מספר סוג השאלה לתווית עברית (וההפך)
+    const TYPE_NUM_TO_LABEL = { 1: 'רגילה', 2: 'סקר', 3: 'תמונה', 4: 'וידאו', 5: 'פילוח' };
+    const TYPE_LABEL_TO_NUM = { 'רגילה': 1, 'רגיל': 1, 'סקר': 2, 'תמונה': 3, 'וידאו': 4, 'פילוח': 5 };
+
+    // סדר העמודות בגיליון "שאלות"
+    const EXCEL_HEADERS = [
+        'סוג שאלה',
+        'נוסח השאלה',
+        'תשובה 1', 'תשובה 2', 'תשובה 3', 'תשובה 4', 'תשובה 5', 'תשובה 6',
+        'מספר התשובה הנכונה (1-6)',
+        'זמן (שניות)',
+        'קישור מדיה'
+    ];
+
+    // בונה את גיליון ההוראות
+    function buildInstructionsSheet() {
+        const rows = [
+            ['הוראות למילוי קובץ השאלות'],
+            [''],
+            ['כל שורה בגיליון "שאלות" מייצגת שאלה אחת. השאלות ייטענו לפי הסדר שלהן בגיליון.'],
+            [''],
+            ['עמודה', 'הסבר'],
+            ['סוג שאלה', 'אחד מהערכים הבאים בלבד: רגילה / סקר / תמונה / וידאו / פילוח'],
+            ['', 'רגילה = שאלת ידע רגילה עם תשובה נכונה אחת.'],
+            ['', 'סקר = שאלת סקר ללא תשובה נכונה (אין תשובה נכונה).'],
+            ['', 'תמונה = שאלה המלווה בתמונה (יש למלא קישור מדיה).'],
+            ['', 'וידאו = שאלה המלווה בסרטון (יש למלא קישור מדיה).'],
+            ['', 'פילוח = שאלת פילוח ללא תשובה נכונה (אין תשובה נכונה).'],
+            ['נוסח השאלה', 'הטקסט של השאלה. שדה חובה - שורה ללא נוסח שאלה תדולג.'],
+            ['תשובה 1 - תשובה 6', 'אפשרויות התשובה. חובה למלא לפחות 2 תשובות. תשובות ריקות יישארו ריקות.'],
+            ['מספר התשובה הנכונה (1-6)', 'ספרה 1 עד 6 המציינת איזו מהתשובות היא הנכונה (למשל 2 = "תשובה 2").'],
+            ['', 'חובה להשאיר ריק עבור שאלות מסוג "סקר" ו-"פילוח" (אין להן תשובה נכונה).'],
+            ['זמן (שניות)', 'משך הזמן לשאלה בשניות. אם משאירים ריק - ברירת המחדל היא 30.'],
+            ['קישור מדיה', 'כתובת URL של תמונה או סרטון. רלוונטי רק לשאלות מסוג "תמונה" או "וידאו".'],
+            [''],
+            ['שים לב: השאלות יתווספו למשחק לפי סדר השורות בגיליון, בהמשך לשאלות הקיימות.']
+        ];
+        return XLSX.utils.aoa_to_sheet(rows);
+    }
+
+    // בונה חוברת עבודה עם שני גיליונות: "שאלות" ו-"הוראות"
+    function buildWorkbook(questionRows) {
+        const wb = XLSX.utils.book_new();
+
+        const aoa = [EXCEL_HEADERS];
+        (questionRows || []).forEach(r => aoa.push(r));
+        const wsQuestions = XLSX.utils.aoa_to_sheet(aoa);
+        wsQuestions['!cols'] = EXCEL_HEADERS.map(() => ({ wch: 18 }));
+
+        XLSX.utils.book_append_sheet(wb, wsQuestions, 'שאלות');
+        XLSX.utils.book_append_sheet(wb, buildInstructionsSheet(), 'הוראות');
+        return wb;
+    }
+
+    // טוען את ספריית SheetJS רק בעת הצורך (לא חוסם את טעינת הדף/השאלות)
+    let _xlsxPromise = null;
+    function ensureXLSX() {
+        if (window.XLSX) return Promise.resolve();
+        if (_xlsxPromise) return _xlsxPromise;
+        _xlsxPromise = new Promise((resolve, reject) => {
+            const s = document.createElement('script');
+            s.src = 'assets/vendor/xlsx.full.min.js';
+            s.onload = resolve;
+            s.onerror = () => { _xlsxPromise = null; reject(new Error('SheetJS load failed')); };
+            document.head.appendChild(s);
+        });
+        return _xlsxPromise;
+    }
+
+    // ייצוא השאלות של המשחק הנוכחי לאקסל
+    async function exportToExcel() {
+        try {
+            await ensureXLSX();
+            const userId = sessionStorage.getItem('user_id_number') || localStorage.getItem('user_id');
+            const gameName = sessionStorage.getItem('current_game_name');
+
+            const { data, error } = await supabaseClient
+                .from('game_questions')
+                .select('*')
+                .eq('creator_id', userId)
+                .eq('game_name', gameName)
+                .order('order_index', { ascending: true });
+
+            if (error) throw error;
+
+            const rows = (data || []).map(q => ([
+                TYPE_NUM_TO_LABEL[q.question_type] || 'רגילה',
+                q.question_text || '',
+                q.ans1 || '', q.ans2 || '', q.ans3 || '', q.ans4 || '', q.ans5 || '', q.ans6 || '',
+                (q.correct_answer === null || q.correct_answer === undefined) ? '' : q.correct_answer,
+                (q.timer_seconds === null || q.timer_seconds === undefined) ? '' : q.timer_seconds,
+                q.media_url || ''
+            ]));
+
+            const wb = buildWorkbook(rows);
+            XLSX.writeFile(wb, `${gameName}-שאלות.xlsx`);
+            showMessage('success', 'הייצוא הושלם', `${rows.length} שאלות יוצאו לקובץ אקסל.`);
+        } catch (err) {
+            console.error(err);
+            showMessage('error', 'שגיאה בייצוא', 'לא ניתן היה לייצא את השאלות. נסה שוב.');
+        }
+    }
+
+    // הורדת תבנית ריקה (כותרות + שורת דוגמה + הוראות)
+    async function downloadTemplate() {
+        try {
+            await ensureXLSX();
+            const example = ['רגילה', 'מהי בירת ישראל?', 'תל אביב', 'ירושלים', 'חיפה', 'באר שבע', '', '', 2, 30, ''];
+            const wb = buildWorkbook([example]);
+            XLSX.writeFile(wb, 'תבנית-שאלות.xlsx');
+        } catch (err) {
+            console.error(err);
+            showMessage('error', 'שגיאה', 'לא ניתן היה להוריד את התבנית.');
+        }
+    }
+
+    // הורדת תבנית לרשימת השמות (כותרות + 2 שורות דוגמה)
+    async function downloadNamesTemplate() {
+        try {
+            await ensureXLSX();
+            const wb = XLSX.utils.book_new();
+            const ws = XLSX.utils.aoa_to_sheet([
+                ['מספר טלפון', 'שם'],
+                ['0501234567', 'ישראל ישראלי'],
+                ['0527654321', 'שרה כהן']
+            ]);
+            ws['!cols'] = [{ wch: 16 }, { wch: 22 }];
+            XLSX.utils.book_append_sheet(wb, ws, 'שמות');
+            XLSX.writeFile(wb, 'תבנית-שמות.xlsx');
+        } catch (err) {
+            console.error(err);
+            showMessage('error', 'שגיאה', 'לא ניתן היה להוריד את התבנית.');
+        }
+    }
+
+    // ייבוא שאלות מקובץ אקסל
+    async function importFromExcel(event) {
+        const input = event.target;
+        const file = input.files && input.files[0];
+        if (!file) return;
+
+        try {
+            await ensureXLSX();
+            const userId = sessionStorage.getItem('user_id_number') || localStorage.getItem('user_id');
+            const gameName = sessionStorage.getItem('current_game_name');
+
+            const buffer = await file.arrayBuffer();
+            const wb = XLSX.read(buffer, { type: 'array' });
+
+            // מעדיפים את גיליון "שאלות", אחרת הגיליון הראשון
+            const sheetName = wb.SheetNames.includes('שאלות') ? 'שאלות' : wb.SheetNames[0];
+            const ws = wb.Sheets[sheetName];
+            const jsonRows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+
+            // מציאת ה-order_index המקסימלי הנוכחי כדי להמשיך ברצף
+            const { data: existing, error: maxErr } = await supabaseClient
+                .from('game_questions')
+                .select('order_index')
+                .eq('creator_id', userId)
+                .eq('game_name', gameName)
+                .order('order_index', { ascending: false, nullsFirst: false })
+                .limit(1);
+            if (maxErr) throw maxErr;
+
+            let nextOrder = (existing && existing.length) ? (Number(existing[0].order_index) || 0) : 0;
+
+            const clean = v => (v === null || v === undefined || String(v).trim() === '') ? null : String(v).trim();
+
+            const records = [];
+            let skipped = 0;
+
+            jsonRows.forEach(row => {
+                const questionText = clean(row['נוסח השאלה']);
+                if (!questionText) { skipped++; return; }
+
+                const answers = [
+                    clean(row['תשובה 1']), clean(row['תשובה 2']), clean(row['תשובה 3']),
+                    clean(row['תשובה 4']), clean(row['תשובה 5']), clean(row['תשובה 6'])
+                ];
+                // חובה תשובה 1 ו-2 (כמו בטופס הידני)
+                if (answers[0] === null || answers[1] === null) { skipped++; return; }
+
+                const typeLabel = clean(row['סוג שאלה']);
+                const questionType = TYPE_LABEL_TO_NUM[typeLabel] || 1;
+
+                // תשובה נכונה - null עבור סקר (2) ופילוח (5)
+                let correctAnswer = null;
+                if (questionType !== 2 && questionType !== 5) {
+                    const parsed = parseInt(row['מספר התשובה הנכונה (1-6)'], 10);
+                    correctAnswer = isNaN(parsed) ? null : parsed;
+                    // תשובה נכונה חייבת להצביע על תשובה קיימת
+                    if (correctAnswer === null || correctAnswer < 1 || correctAnswer > 6 || answers[correctAnswer - 1] === null) { skipped++; return; }
+                }
+
+                const parsedTimer = parseInt(row['זמן (שניות)'], 10);
+                const timerSeconds = isNaN(parsedTimer) ? 30 : Math.min(600, Math.max(5, parsedTimer));
+
+                nextOrder++;
+
+                records.push({
+                    creator_id: userId,
+                    game_name: gameName,
+                    question_type: questionType,
+                    question_text: questionText,
+                    ans1: answers[0], ans2: answers[1], ans3: answers[2],
+                    ans4: answers[3], ans5: answers[4], ans6: answers[5],
+                    correct_answer: correctAnswer,
+                    media_url: clean(row['קישור מדיה']),
+                    timer_seconds: timerSeconds,
+                    order_index: nextOrder
+                });
+            });
+
+            if (records.length > 0) {
+                const { error: insErr } = await supabaseClient.from('game_questions').insert(records);
+                if (insErr) throw insErr;
+            }
+
+            input.value = ''; // איפוס כדי לאפשר ייבוא חוזר של אותו קובץ
+            await loadQuestions();
+            showMessage('success', 'הייבוא הושלם',
+                `${records.length} שאלות נוספו${skipped > 0 ? `, ${skipped} שורות דולגו (חסר נוסח, חסרה תשובה 1/2, או תשובה נכונה לא תקינה).` : '.'}`);
+        } catch (err) {
+            console.error(err);
+            input.value = '';
+            showMessage('error', 'שגיאה בייבוא', 'לא ניתן היה לייבא את הקובץ. ודא שהוא בפורמט הנכון ונסה שוב.');
+        }
+    }
+
+    /* ==================== העלאת רשימת שמות ==================== */
+
+    // מנרמל מספר טלפון למחרוזת ספרות בלבד (מסיר תווים שאינם ספרות)
+    function normalizePhone(v) {
+        return String(v == null ? '' : v).replace(/\D/g, '');
+    }
+
+    // מוסיף למפה גם וריאנט עם אפס מוביל וגם ללא, כדי להקל על ההתאמה בצד game-live
+    function addNameEntry(map, phoneRaw, name) {
+        const digits = normalizePhone(phoneRaw);
+        if (!digits || !name) return false;
+        // שומרים את הספרות הגולמיות כפי שהן
+        map[digits] = name;
+        // מסירים קידומת ישראל '972' / '+972' ומוסיפים אפס מוביל בודד -> צורה מקומית קנונית '0XXXXXXXXX'
+        let local = digits.replace(/^972/, '');
+        if (local && local[0] !== '0') local = '0' + local;
+        // וריאנט עם אפס מוביל בודד
+        if (local) map[local] = name;
+        // וריאנט ללא האפס המוביל היחיד (לא מסירים אפסים מרובים)
+        const noZero = local.replace(/^0/, '');
+        if (noZero) map[noZero] = name;
+        return true;
+    }
+
+    // קורא קובץ שמות (xlsx/xls/csv) עם 2 עמודות: טלפון, שם
+    async function importNames(event) {
+        const input = event.target;
+        const file = input.files && input.files[0];
+        if (!file) return;
+
+        try {
+            const gameName = sessionStorage.getItem('current_game_name');
+            if (!gameName) { showMessage('error', 'שגיאה', 'לא נמצא משחק פעיל.'); input.value = ''; return; }
+
+            let rows = []; // מערך של [phone, name]
+            const isCsv = /\.csv$/i.test(file.name);
+
+            if (isCsv) {
+                const text = await file.text();
+                rows = text.split(/\r?\n/).map(line => {
+                    if (!line.trim()) return null;
+                    // תמיכה בפסיק, נקודה-פסיק או טאב כמפריד
+                    const parts = line.split(/[,;\t]/);
+                    return [parts[0] != null ? parts[0].trim() : '', parts[1] != null ? parts[1].trim() : ''];
+                }).filter(Boolean);
+            } else {
+                await ensureXLSX();
+                const buffer = await file.arrayBuffer();
+                const wb = XLSX.read(buffer, { type: 'array' });
+                const ws = wb.Sheets[wb.SheetNames[0]];
+                rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' })
+                    .map(r => [r[0], r[1]]);
+            }
+
+            const names = {};
+            let count = 0;
+            rows.forEach((r, i) => {
+                const phoneRaw = r[0];
+                const name = String(r[1] == null ? '' : r[1]).trim();
+                // דילוג על שורת כותרת: תא ראשון ללא ספרות בשורה הראשונה
+                if (i === 0 && normalizePhone(phoneRaw) === '') return;
+                if (addNameEntry(names, phoneRaw, name)) count++;
+            });
+
+            localStorage.setItem('names:' + gameName, JSON.stringify(names));
+            input.value = '';
+            showMessage('success', 'רשימת השמות נטענה', `${count} שמות נטענו בהצלחה.`);
+        } catch (err) {
+            console.error(err);
+            input.value = '';
+            showMessage('error', 'שגיאה בטעינת שמות', 'לא ניתן היה לקרוא את הקובץ. ודא שהוא בפורמט הנכון ונסה שוב.');
+        }
+    }
+
+    // הודעת הצלחה/שגיאה בעיצוב המודאל של הדף
+    function showMessage(kind, title, text) {
+        const isSuccess = kind === 'success';
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay';
+        overlay.id = 'message-modal';
+        overlay.innerHTML = `
+            <div class="modal-card">
+                <i class="fas ${isSuccess ? 'fa-check-circle' : 'fa-times-circle'} fa-3x" style="color: ${isSuccess ? '#23d5ab' : '#ff5252'}; margin-bottom: 15px;"></i>
+                <h3>${title}</h3>
+                <p>${text}</p>
+                <div style="display:flex; gap:15px; justify-content: center; margin-top:25px;">
+                    <button class="btn-confirm" style="background:${isSuccess ? '#23d5ab' : '#ff5252'}; color:white;" onclick="document.getElementById('message-modal').remove()">סגור</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+    }
+</script>
+</body>
+</html>

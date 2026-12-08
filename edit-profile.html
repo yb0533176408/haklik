@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" class="ka ka-edit-profile">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>הקליק המנצח - עדכון פרטים</title>
+    <script src="assets/vendor/supabase.js"></script>
+    <script src="assets/klik-auth.js"></script>
+    <script src="assets/site-common.js"></script>
+    <script>requireLogin();   /* דף למשתמש מחובר בלבד */</script>
+    <link rel="stylesheet" href="assets/vendor/fa.css">
+    <style>
+        :root {
+            --glass: rgba(255, 255, 255, 0.15);
+            --glass-border: rgba(255, 255, 255, 0.25);
+            --danger: #ff4757;
+            --success: #2ed573;
+        }
+
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', sans-serif;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            background: linear-gradient(-45deg, #ee7752, #e73c7e, #23a6d5, #23d5ab);
+            background-size: 400% 400%;
+            animation: gradientBG 15s ease infinite;
+        }
+
+        @keyframes gradientBG {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        #bubbles-container {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        .bubble {
+            position: absolute;
+            bottom: -100px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 50%;
+            animation: rise linear infinite;
+        }
+
+        @keyframes rise { to { transform: translateY(-120vh) rotate(360deg); } }
+
+        .card {
+            background: var(--glass);
+            backdrop-filter: blur(15px);
+            border: 1px solid var(--glass-border);
+            padding: 30px;
+            border-radius: 20px;
+            width: 90%;
+            max-width: 450px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+            position: relative;
+        }
+
+        /* כפתור חזרה */
+        .back-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            color: white;
+            text-decoration: none;
+            font-size: 1.2rem;
+            transition: 0.3s;
+        }
+        .back-btn:hover { opacity: 0.7; }
+
+        .input-group {
+            margin-bottom: 15px;
+            text-align: right;
+            position: relative;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 0.85rem;
+            opacity: 0.9;
+        }
+
+        input {
+            width: 100%;
+            padding: 12px;
+            border-radius: 10px;
+            border: 1px solid var(--glass-border);
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+            box-sizing: border-box;
+            outline: none;
+        }
+
+        input:disabled {
+            background: rgba(0, 0, 0, 0.2);
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+
+        /* עיצוב העינית */
+        .toggle-password {
+            position: absolute;
+            left: 12px;
+            top: 35px;
+            cursor: pointer;
+            color: rgba(255, 255, 255, 0.7);
+        }
+
+        .btn {
+            width: 100%;
+            padding: 12px;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.3s;
+            margin-top: 10px;
+        }
+
+        .btn-save { background: var(--success); color: white; }
+        .btn-delete { background: none; border: 1px solid var(--danger); color: var(--danger); margin-top: 25px; }
+
+        #toast {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 10px 20px;
+            border-radius: 8px;
+            display: none;
+            z-index: 1000;
+        }
+    </style>
+    <link rel="stylesheet" href="assets/klik-admin.css">
+</head>
+<body>
+
+<div id="bubbles-container"></div>
+
+<div class="card">
+    <a href="dashboard.html" class="back-btn" title="חזרה לאזור האישי">
+        <i class="fas fa-arrow-right"></i>
+    </a>
+
+    <div style="text-align: center; margin-bottom: 20px;">
+        <i class="fas fa-user-edit fa-3x"></i>
+        <h2>עדכון פרטים אישיים</h2>
+    </div>
+
+    <form id="edit-form">
+        <div class="input-group">
+            <label>מספר זהות (עוגן)</label>
+            <input type="text" id="user-id" disabled>
+        </div>
+
+        <div class="input-group">
+            <label>שם מלא</label>
+            <input type="text" id="user-name" required>
+        </div>
+
+        <div class="input-group">
+            <label>אימייל</label>
+            <input type="email" id="user-email" required>
+        </div>
+
+        <div class="input-group">
+            <label>טלפון</label>
+            <input type="tel" id="user-phone">
+        </div>
+
+        <div class="input-group">
+            <label>סיסמה חדשה (השאר ריק אם אין שינוי)</label>
+            <input type="password" id="user-pass" minlength="8">
+            <i class="fas fa-eye toggle-password" onclick="togglePass()"></i>
+        </div>
+
+        <div class="input-group" id="curpass-group" style="display:none">
+            <label>סיסמה נוכחית (נדרשת כדי להחליף סיסמה)</label>
+            <input type="password" id="user-curpass" autocomplete="current-password">
+        </div>
+
+        <button type="submit" class="btn btn-save" id="save-btn">שמור שינויים</button>
+    </form>
+
+    <button onclick="confirmDelete()" class="btn btn-delete">מחיקת משתמש לצמיתות</button>
+</div>
+
+<div id="toast"></div>
+
+<script>
+    const supabaseClient = supabase.createClient(SB_URL, SB_KEY);
+
+    const currentUserId = sessionStorage.getItem('user_id_number') || localStorage.getItem('user_id');
+    let currentUserData = null;
+
+    async function sha256Hex(str) {
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+        return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    // פונקציית העינית
+    function togglePass() {
+        const passInput = document.getElementById('user-pass');
+        const icon = event.target;
+        if (passInput.type === "password") {
+            passInput.type = "text";
+            icon.classList.replace("fa-eye", "fa-eye-slash");
+        } else {
+            passInput.type = "password";
+            icon.classList.replace("fa-eye-slash", "fa-eye");
+        }
+    }
+
+    async function loadUserData() {
+        if (!currentUserId) {
+            window.location.href = 'login.html';
+            return;
+        }
+
+        // הפרופיל של המשתמש המחובר בלבד (לפי אסימון ההתחברות)
+        const { data: prof, error } = await supabaseClient.rpc('klik_profile_get');
+
+        if (prof) {
+            currentUserData = prof;
+            document.getElementById('user-id').value = prof.id_number;
+            document.getElementById('user-name').value = prof.user_name;
+            document.getElementById('user-email').value = prof.email;
+            document.getElementById('user-phone').value = prof.phone || '';
+        }
+    }
+
+    document.getElementById('user-pass').addEventListener('input', e => {
+        document.getElementById('curpass-group').style.display = e.target.value ? '' : 'none';
+    });
+
+    document.getElementById('edit-form').onsubmit = async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('save-btn');
+        btn.disabled = true;
+        btn.innerText = "שומר...";
+
+        const newPass = document.getElementById('user-pass').value.trim();
+        if (newPass && (newPass.length < 8 || /[א-ת]/.test(newPass))) {
+            showToast("סיסמה: 8+ תווים, ללא עברית", false);
+            btn.disabled = false;
+            btn.innerText = "שמור שינויים";
+            return;
+        }
+        const curPass = document.getElementById('user-curpass').value.trim();
+        if (newPass && !curPass) {
+            showToast("כדי להחליף סיסמה יש להזין גם את הסיסמה הנוכחית", false);
+            document.getElementById('curpass-group').style.display = '';
+            btn.disabled = false;
+            btn.innerText = "שמור שינויים";
+            return;
+        }
+        const newHashed = newPass ? await sha256Hex(newPass + ':' + currentUserId) : null;
+        const curHashed = newPass ? await sha256Hex(curPass + ':' + currentUserId) : null;
+
+        // עדכון דרך פונקציית שרת — סיסמה null = לא לשנות את הקיימת; החלפה דורשת את הסיסמה הנוכחית
+        const { data: st, error } = await supabaseClient.rpc('klik_profile_update', {
+            p_name: document.getElementById('user-name').value,
+            p_email: document.getElementById('user-email').value.trim().toLowerCase(),
+            p_phone: document.getElementById('user-phone').value,
+            p_current_hashed: curHashed,
+            p_new_hashed: newHashed
+        });
+
+        if (error || st !== 'ok') {
+            const msg = { bad_password: "הסיסמה הנוכחית שגויה", email_taken: "כתובת המייל כבר רשומה אצל משתמש אחר",
+                          bad: "יש למלא שם ומייל תקינים", no_session: "ההתחברות פגה, יש להתחבר מחדש" }[st] || "שגיאה בעדכון";
+            showToast(msg, false);
+            if (st === 'no_session') setTimeout(() => KlikAuth.logout(), 1500);
+            btn.disabled = false;
+            btn.innerText = "שמור שינויים";
+        } else {
+            showToast("הפרטים עודכנו! מחזיר אותך...", true);
+            // כאן הוספנו את ההפניה חזרה לדף הבית אחרי 1.5 שניות
+            setTimeout(() => {
+                window.location.href = 'dashboard.html';
+            }, 1500);
+        }
+    };
+
+    async function confirmDelete() {
+        if (!currentUserData) {
+            showToast("נתוני המשתמש עדיין נטענים, נסה שוב", false);
+            return;
+        }
+
+        const rawPass = prompt("לאימות זהותך, הזן את הסיסמה הנוכחית שלך:");
+        if (rawPass === null) return;
+        const pass = rawPass.trim();
+
+        const hashedPass = await sha256Hex(pass + ':' + currentUserId);
+
+        if (confirm("בטוח שברצונך למחוק לצמיתות? פעולה זו אינה הפיכה.")) {
+            // אימות סיסמה + מחיקה בפעולה אטומית אחת בצד השרת
+            const { data: st, error } = await supabaseClient.rpc('klik_delete_account', { p_hashed: hashedPass });
+
+            if (!error && st === 'ok') {
+                KlikAuth.clear();
+                window.location.href = 'register.html';
+            } else {
+                showToast("סיסמה שגויה, המחיקה בוטלה", false);
+            }
+        }
+    }
+
+    function showToast(msg, isSuccess) {
+        const t = document.getElementById('toast');
+        t.innerText = msg;
+        t.style.background = isSuccess ? 'var(--success)' : 'var(--danger)';
+        t.style.display = 'block';
+        setTimeout(() => t.style.display = 'none', 3000);
+    }
+
+    createBubbles();
+
+    loadUserData();
+</script>
+</body>
+</html>

@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" class="ka ka-add-q-text">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>הוספת שאלה - הקליק המנצח</title>
+    <script src="assets/vendor/supabase.js"></script>
+    <script src="assets/klik-auth.js"></script>
+    <script src="assets/site-common.js"></script>
+    <script>requireLogin();   /* דף למשתמש מחובר בלבד */</script>
+    <link rel="stylesheet" href="assets/vendor/fa.css">
+    <style>
+        :root { 
+            --accent: #23a6d5; 
+            --glass: rgba(255, 255, 255, 0.15);
+            --bg-gradient: linear-gradient(-45deg, #ee7752, #e73c7e, #23a6d5, #23d5ab);
+        }
+
+        body { 
+            margin: 0; font-family: 'Segoe UI', sans-serif; 
+            background: var(--bg-gradient); background-size: 400% 400%; animation: gradient 15s ease infinite;
+            color: white; display: flex; justify-content: center; align-items: center; min-height: 100vh; overflow-x: hidden;
+        }
+
+        @keyframes gradient { 0% {background-position: 0% 50%;} 50% {background-position: 100% 50%;} 100% {background-position: 0% 50%;} }
+
+        #bubbles-container { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+        .bubble { position: absolute; bottom: -100px; background: rgba(255, 255, 255, 0.1); border-radius: 50%; animation: rise infinite linear; }
+        @keyframes rise { from { transform: translateY(0); opacity: 0.5; } to { transform: translateY(-120vh); opacity: 0; } }
+
+        .container { 
+            position: relative; z-index: 1; width: 100%; max-width: 600px; 
+            background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(15px);
+            padding: 40px; border-radius: 25px; border: 1px solid rgba(255,255,255,0.2);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3); margin: 20px;
+        }
+
+        h2 { text-align: center; margin-bottom: 25px; }
+        label { display: block; margin-top: 15px; font-weight: bold; }
+
+        input[type="text"], input[type="number"], textarea {
+            width: 100%; padding: 12px; margin-top: 8px; border-radius: 10px;
+            border: 1px solid rgba(255,255,255,0.3); background: rgba(0,0,0,0.2);
+            color: white; font-size: 1rem; box-sizing: border-box; outline: none;
+        }
+
+        .ans-row { display: flex; align-items: center; gap: 15px; margin-top: 10px; }
+        .correct-check { width: 25px; height: 25px; cursor: pointer; accent-color: #23d5ab; }
+
+        .btn { cursor: pointer; border: none; border-radius: 10px; transition: 0.3s; font-weight: bold; margin-top: 20px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+        .btn-add-ans { background: rgba(255,255,255,0.2); color: white; padding: 10px; width: 100%; }
+        .btn-save { background: white; color: #e73c7e; padding: 15px; width: 100%; font-size: 1.1rem; }
+        .btn-save:hover { transform: scale(1.02); }
+
+        .back-link { display: block; text-align: center; margin-top: 20px; color: white; text-decoration: none; opacity: 0.7; }
+        
+        /* הסתרת המיקום בסדר מהעין של המשתמש */
+        .hidden-input { display: none; }
+    </style>
+    <link rel="stylesheet" href="assets/klik-admin.css">
+</head>
+<body>
+
+    <div id="bubbles-container"></div>
+
+    <div class="container">
+        <h2>הוספת שאלה רגילה</h2>
+        
+        <label>נוסח השאלה:</label>
+        <textarea id="q-text" rows="3" placeholder="מה השאלה שלך?"></textarea>
+
+        <label>תשובות (סמן V על הנכונה):</label>
+        <div id="answers-list">
+            <div class="ans-row">
+                <input type="radio" name="correct" value="1" class="correct-check" checked>
+                <input type="text" id="ans1" placeholder="תשובה 1">
+            </div>
+            <div class="ans-row">
+                <input type="radio" name="correct" value="2" class="correct-check">
+                <input type="text" id="ans2" placeholder="תשובה 2">
+            </div>
+        </div>
+
+        <button id="add-ans-btn" class="btn btn-add-ans" onclick="addNewAnswer()">
+            <i class="fas fa-plus"></i> הוסף תשובה (עד 6)
+        </button>
+
+        <div style="display: flex; gap: 15px;">
+            <div style="flex: 1;">
+                <label>זמן (שניות):</label>
+                <input type="number" id="q-timer" value="30">
+            </div>
+            <input type="number" id="q-index" class="hidden-input" value="0">
+        </div>
+
+        <button class="btn btn-save" id="save-btn" onclick="saveToDB()">
+            <i class="fas fa-save"></i> שמור שאלה
+        </button>
+
+        <a href="create-game.html" class="back-link">ביטול וחזרה</a>
+    </div>
+
+    <script>
+        const supabaseClient = supabase.createClient(SB_URL, SB_KEY);
+
+        let ansCount = 2;
+
+        function addNewAnswer() {
+            if (ansCount >= 6) return;
+            ansCount++;
+            const div = document.createElement('div');
+            div.className = 'ans-row';
+            div.innerHTML = `
+                <input type="radio" name="correct" value="${ansCount}" class="correct-check">
+                <input type="text" id="ans${ansCount}" placeholder="תשובה ${ansCount}">
+            `;
+            document.getElementById('answers-list').appendChild(div);
+            if (ansCount === 6) document.getElementById('add-ans-btn').style.display = 'none';
+        }
+
+        async function saveToDB() {
+            const saveBtn = document.getElementById('save-btn');
+            saveBtn.disabled = true;
+            saveBtn.innerText = "שומר...";
+
+            const userId = sessionStorage.getItem('user_id_number') || localStorage.getItem('user_id');
+            const gameName = sessionStorage.getItem('current_game_name');
+            const qText = document.getElementById('q-text').value.trim();
+
+            if (!qText || !document.getElementById('ans1').value.trim() || !document.getElementById('ans2').value.trim()) {
+                alert("חובה להזין שאלה ולפחות 2 תשובות!");
+                saveBtn.disabled = false;
+                saveBtn.innerText = "שמור שאלה";
+                return;
+            }
+
+            const correctAnsNum = parseInt(document.querySelector('input[name="correct"]:checked').value);
+            if (!document.getElementById('ans' + correctAnsNum) || !document.getElementById('ans' + correctAnsNum).value.trim()) {
+                alert("התשובה שסומנה כנכונה ריקה! יש לסמן תשובה קיימת שמולאה.");
+                saveBtn.disabled = false;
+                saveBtn.innerText = "שמור שאלה";
+                return;
+            }
+
+            try {
+                // לוגיקה אוטומטית למציאת המיקום הבא בתור:
+                // אנחנו שולפים רק את השאלה עם ה-order_index הכי גבוה שיש כרגע במשחק הזה
+                const { data: lastQuestions } = await supabaseClient
+                    .from('game_questions')
+                    .select('order_index')
+                    .eq('game_name', gameName)
+                    .eq('creator_id', userId)
+                    .order('order_index', { ascending: false, nullsFirst: false })
+                    .limit(1);
+
+                let nextIndex = 1; // ברירת מחדל לשאלה ראשונה
+                if (lastQuestions && lastQuestions.length > 0) {
+                    nextIndex = Math.floor(lastQuestions[0].order_index) + 1;
+                }
+
+                const questionData = {
+                    creator_id: userId,
+                    game_name: gameName,
+                    question_type: 1,
+                    question_text: qText,
+                    ans1: document.getElementById('ans1').value.trim(),
+                    ans2: document.getElementById('ans2').value.trim(),
+                    ans3: (document.getElementById('ans3')?.value || '').trim() || null,
+                    ans4: (document.getElementById('ans4')?.value || '').trim() || null,
+                    ans5: (document.getElementById('ans5')?.value || '').trim() || null,
+                    ans6: (document.getElementById('ans6')?.value || '').trim() || null,
+                    correct_answer: correctAnsNum,
+                    timer_seconds: Math.min(600, Math.max(5, parseInt(document.getElementById('q-timer').value) || 30)),
+                    order_index: nextIndex // המיקום שחושב אוטומטית
+                };
+
+                const { error } = await supabaseClient.from('game_questions').insert([questionData]);
+
+                if (error) throw error;
+                window.location.href = 'create-game.html';
+
+            } catch (err) {
+                alert("שגיאה בשמירה: " + err.message);
+                saveBtn.disabled = false;
+                saveBtn.innerText = "שמור שאלה";
+            }
+        }
+
+        createBubbles();
+    </script>
+</body>
+</html>

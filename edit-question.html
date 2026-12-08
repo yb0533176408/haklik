@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" class="ka ka-edit-question">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>עריכת שאלה - הקליק המנצח</title>
+    <script src="assets/vendor/supabase.js"></script>
+    <script src="assets/klik-auth.js"></script>
+    <script src="assets/site-common.js"></script>
+    <script>requireLogin();   /* דף למשתמש מחובר בלבד */</script>
+    <script src="assets/vendor/sweetalert2.all.min.js"></script>
+    <link rel="stylesheet" href="assets/vendor/fa.css">
+    
+    <style>
+        /* העיצוב המקורי שלך אחד לאחד! */
+        :root { 
+            --accent: #23a6d5; 
+            --glass: rgba(255, 255, 255, 0.15);
+            --bg-gradient: linear-gradient(-45deg, #ee7752, #e73c7e, #23a6d5, #23d5ab);
+        }
+
+        body { 
+            margin: 0; font-family: 'Segoe UI', sans-serif; 
+            background: var(--bg-gradient); background-size: 400% 400%; animation: gradient 15s ease infinite;
+            color: white; display: flex; justify-content: center; align-items: center; min-height: 100vh; overflow-x: hidden; padding: 20px;
+        }
+
+        @keyframes gradient { 0% {background-position: 0% 50%;} 50% {background-position: 100% 50%;} 100% {background-position: 0% 50%;} }
+
+        #bubbles-container { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+        .bubble { position: absolute; bottom: -100px; background: rgba(255, 255, 255, 0.1); border-radius: 50%; animation: rise infinite linear; }
+        @keyframes rise { from { transform: translateY(0); opacity: 0.5; } to { transform: translateY(-120vh); opacity: 0; } }
+
+        /* תיקון 1: Container מתחיל בשקיפות 0 למניעת קפיצה של חצי שנייה */
+        .container { 
+            width: 100%; max-width: 600px; background: rgba(255, 255, 255, 0.15); backdrop-filter: blur(15px); 
+            padding: 30px; border-radius: 25px; box-shadow: 0 10px 30px rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.2); 
+            position: relative; z-index: 1; opacity: 0; transition: opacity 0.2s ease;
+        }
+        
+        .tabs-container { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+        .tab-btn { flex: 1; padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.3); background: rgba(0,0,0,0.2); color: white; cursor: pointer; font-weight: bold; transition: 0.3s; font-size: 0.95rem; white-space: nowrap;}
+        .tab-btn.active { background: white; color: #e73c7e; }
+
+        input, textarea, select { width: 100%; padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.3); background: rgba(0,0,0,0.2); color: white; box-sizing: border-box; outline: none; margin-top: 8px; font-size: 1rem; }
+        select option { color: black; }
+        
+        label { display: block; margin-top: 15px; font-weight: bold; }
+
+        .ans-row { display: flex; align-items: center; gap: 15px; margin-top: 10px; }
+        .correct-check { width: 25px; height: 25px; cursor: pointer; accent-color: #23d5ab; flex-shrink: 0;}
+
+        .player-wrapper { width: 100%; height: auto; min-height: 150px; background: rgba(0,0,0,0.5); border-radius: 15px; margin: 15px 0; display: none; overflow: hidden; position: relative; border: 2px solid rgba(255,255,255,0.3); text-align: center; }
+        
+        /* תיקון 3: מתיחה מלאה של נגני המדיה והאיפרים של דרייב למניעת תצוגה מצומצמת */
+        .player-wrapper img, .player-wrapper video, .player-wrapper iframe { 
+            width: 100% !important; 
+            height: auto !important; 
+            aspect-ratio: 16 / 9 !important;
+            max-height: 350px; 
+            object-fit: contain; 
+            border: none; 
+        }
+
+        .action-btns { display: flex; gap: 15px; margin-top: 25px; }
+        .btn { flex: 1; padding: 15px; border-radius: 12px; font-weight: bold; cursor: pointer; border: none; font-size: 1.1rem; transition: 0.3s; }
+        .btn-save { background: white; color: #e73c7e; }
+        .btn-save:hover { transform: scale(1.02); }
+        .btn-cancel { background: rgba(255,255,255,0.1); color: white; border: 1px solid white; text-decoration: none; text-align: center; display: flex; align-items: center; justify-content: center; }
+        .btn-cancel:hover { background: rgba(255,255,255,0.2); }
+    </style>
+    <link rel="stylesheet" href="assets/klik-admin.css">
+</head>
+<body>
+
+<div id="bubbles-container"></div>
+
+<div class="container" id="main-container">
+    <h2 id="page-title" style="text-align:center; margin-bottom: 25px;"><i class="fas fa-edit"></i> עריכת שאלה</h2>
+
+    <div id="sec-image" style="display:none;">
+        <div class="tabs-container">
+            <button class="tab-btn active" id="tab-u" onclick="setImgMode('upload')">העלאה לענן (מומלץ)</button>
+            <button class="tab-btn" id="tab-l-img" onclick="setImgMode('local')">קובץ מקומי</button>
+        </div>
+
+        <div id="sec-upload">
+            <div id="up-zone" style="border: 2px dashed rgba(255,255,255,0.4); padding: 30px; text-align: center; border-radius: 15px; cursor: pointer; background: rgba(0,0,0,0.1);" onclick="document.getElementById('c-in').click()">
+                <i class="fas fa-upload" style="font-size: 2rem; margin-bottom: 10px;"></i>
+                <p style="margin: 0;" id="upload-text">לחץ להחלפת התמונה מהמחשב</p>
+            </div>
+            <input type="file" id="c-in" hidden accept="image/*" onchange="previewUpload(this)">
+        </div>
+
+        <div id="sec-local-img" style="display:none">
+            <div style="display:flex; gap:10px; margin-bottom:10px; align-items: center;">
+                <button onclick="accessFolderImg()" id="f-btn-img" class="btn" style="padding:10px 15px; font-size:0.9rem; background:var(--accent); color:white; flex: none;">אשר גישה לתיקיית תמונות</button>
+                <div id="f-status-img" style="font-size:0.85rem; opacity: 0.9;">טרם אושרה תיקייה</div>
+            </div>
+            <select id="l-name-img" onchange="checkLocalImg()">
+                <option value="">בחר תמונה...</option>
+            </select>
+        </div>
+
+        <div class="player-wrapper" id="p-wrap-img">
+            <button onclick="clearMediaImg()" style="position:absolute; top:10px; left:10px; z-index:10; background:rgba(0,0,0,0.6); color:white; border:1px solid rgba(255,255,255,0.3); border-radius:8px; padding:5px 12px; cursor:pointer; font-family: inherit;">החלף תמונה</button>
+            <img id="v-img" style="display:none;">
+        </div>
+    </div>
+
+    <div id="sec-video" style="display:none;">
+        <div class="tabs-container">
+            <button class="tab-btn active" id="tab-c" onclick="setVidMode('cloud')">קישור מדרייב</button>
+            <button class="tab-btn" id="tab-l-vid" onclick="setVidMode('local')">קובץ מקומי</button>
+        </div>
+
+        <div id="sec-cloud-vid">
+            <input type="text" id="drive-url" placeholder="הדבק כאן קישור מ-Google Drive" oninput="checkDrive()">
+        </div>
+
+        <div id="sec-local-vid" style="display:none;">
+            <div style="display:flex; gap:10px; margin-bottom:10px; align-items: center;">
+                <button onclick="accessFolderVid()" id="f-btn-vid" class="btn" style="padding:10px 15px; font-size:0.9rem; background:var(--accent); color:white; flex: none;">אשר גישה לתיקיית סרטונים</button>
+                <div id="f-status-vid" style="font-size:0.85rem; opacity: 0.9;">טרם אושרה תיקייה</div>
+            </div>
+            <select id="l-name-vid" onchange="checkLocalVid()">
+                <option value="">בחר סרטון...</option>
+            </select>
+        </div>
+
+        <div class="player-wrapper" id="p-wrap-vid">
+            <button onclick="clearMediaVid()" style="position:absolute; top:10px; left:10px; z-index:10; background:rgba(0,0,0,0.6); color:white; border:1px solid rgba(255,255,255,0.3); border-radius:8px; padding:5px 12px; cursor:pointer; font-family: inherit;">החלף סרטון</button>
+            <video id="v-local" controls style="display:none"></video>
+            <iframe id="v-cloud" style="display:none" allowfullscreen></iframe>
+        </div>
+    </div>
+
+    <div style="margin-top:20px;">
+        <label id="q-text-label">נוסח השאלה:</label>
+        <textarea id="q-val" rows="3" placeholder="מה תרצה לשאול?"></textarea>
+        
+        <label id="answers-label">תשובות (סמן V על הנכונה):</label>
+        <div id="answers-list"></div>
+
+        <button id="add-ans-btn" class="btn" style="background: rgba(255,255,255,0.2); color: white; padding: 10px; width: 100%; margin-top: 15px; font-size: 1rem;" onclick="addNewAnswer()">
+            <i class="fas fa-plus"></i> הוסף תשובה (עד 6)
+        </button>
+        
+        <div style="display:flex; gap:15px; margin-top:20px;">
+            <div style="flex: 1;">
+                <label style="margin-top:0;" id="timer-label">זמן (שניות):</label>
+                <input type="number" id="q-t" value="30">
+            </div>
+        </div>
+    </div>
+
+    <div class="action-btns">
+        <a href="create-game.html" class="btn btn-cancel">ביטול</a>
+        <button class="btn btn-save" id="save-btn" onclick="doSave()">
+            <i class="fas fa-save"></i> שמור שינויים
+        </button>
+    </div>
+</div>
+
+<script>
+    const supabaseClient = supabase.createClient(SB_URL, SB_KEY);
+    
+    let modeImg = 'upload', modeVid = 'cloud';
+    let dirHandleImg = null, dirHandleVid = null;
+    let finalUrl = "";
+    let ansCount = 0;
+    let currentType = 1;
+    
+    const urlParams = new URLSearchParams(window.location.search);
+    const qId = urlParams.get('id');
+
+    window.onload = async () => {
+        createBubbles();
+        if(!qId) return;
+        await loadQuestionData();
+        await initLocalHandles();
+    };
+
+    async function loadQuestionData() {
+        try {
+            const { data, error } = await supabaseClient.from('game_questions').select('*').eq('id', qId).single();
+            if (error || !data) {
+                Swal.fire('שגיאה', 'לא ניתן לטעון את השאלה', 'error');
+                return;
+            }
+
+            currentType = parseInt(data.question_type);
+            document.getElementById('q-val').value = data.question_text || '';
+            document.getElementById('q-t').value = data.timer_seconds || 30;
+
+            const list = document.getElementById('answers-list');
+            list.innerHTML = '';
+            ansCount = 0;
+
+            // שורות עד התשובה האחרונה שיש לה תוכן (גם אם יש באמצע תשובה ריקה, למשל אחרי ייבוא) —
+            // כך "הוסף תשובה" לא יוצר שדה שני עם אותו מזהה והתשובה החדשה לא הולכת לאיבוד
+            let lastIdx = 2;
+            for (let i = 1; i <= 6; i++) if (data[`ans${i}`] != null && String(data[`ans${i}`]).trim() !== '') lastIdx = i;
+            for (let i = 1; i <= lastIdx; i++) {
+                const ansText = data[`ans${i}`];
+                ansCount++;
+                const div = document.createElement('div');
+                div.className = 'ans-row';
+                const isChecked = (Number(data.correct_answer) === i) ? 'checked' : '';
+
+                if (currentType === 2) {
+                    div.innerHTML = `<input type="text" id="a${i}" placeholder="אפשרות ${i}">`;
+                } else {
+                    div.innerHTML = `
+                        <input type="radio" name="corr" value="${i}" class="correct-check" ${isChecked}>
+                        <input type="text" id="a${i}" placeholder="תשובה ${i}">
+                    `;
+                }
+                // הטקסט נכנס דרך value ולא לתוך ה-HTML: תשובה עם מירכאות (ספר "הכוזרי") לא נחתכת
+                div.querySelector(`#a${i}`).value = ansText || '';
+                list.appendChild(div);
+            }
+            
+            if (ansCount >= 6) document.getElementById('add-ans-btn').style.display = 'none';
+
+            const pageTitle = document.getElementById('page-title');
+            if (currentType === 1) {
+                pageTitle.innerHTML = '<i class="fas fa-font"></i> עריכת שאלה רגילה';
+            } else if (currentType === 2) {
+                pageTitle.innerHTML = '<i class="fas fa-poll"></i> עריכת שאלת סקר';
+                document.getElementById('answers-label').innerText = 'אפשרויות בחירה:';
+                document.getElementById('timer-label').innerText = 'זמן להצבעה (שניות):';
+            } else if (currentType === 3) {
+                pageTitle.innerHTML = '<i class="fas fa-image"></i> עריכת שאלת תמונה';
+                document.getElementById('sec-image').style.display = 'block';
+                finalUrl = data.media_url || "";
+                if (finalUrl) {
+                    if (finalUrl.startsWith('LOCAL:')) {
+                        setImgMode('local');
+                        // preselect by the FULL stored filename (with extension) — see initLocalHandles
+                    } else {
+                        setImgMode('upload');
+                        togglePlayerImg(true, finalUrl);
+                    }
+                }
+            } else if (currentType === 4) {
+                pageTitle.innerHTML = '<i class="fas fa-video"></i> עריכת שאלת וידאו';
+                document.getElementById('sec-video').style.display = 'block';
+                finalUrl = data.media_url || "";
+                if (finalUrl) {
+                    if (finalUrl.startsWith('LOCAL:')) {
+                        setVidMode('local');
+                        // preselect by the FULL stored filename (with extension) — see initLocalHandles
+                    } else {
+                        setVidMode('cloud');
+                        document.getElementById('drive-url').value = finalUrl;
+                        checkDrive(); 
+                    }
+                }
+            }
+        } catch (e) {
+            console.error(e);
+        } finally {
+            /* תיקון 1: גילוי התיבה רק לאחר סיום הטעינה וההסתדרות של האלמנטים */
+            document.getElementById('main-container').style.opacity = '1';
+        }
+    }
+
+    function addNewAnswer() {
+        if (ansCount >= 6) return;
+        ansCount++;
+        const div = document.createElement('div');
+        div.className = 'ans-row';
+        if (currentType === 2) {
+            div.innerHTML = `<input type="text" id="a${ansCount}" placeholder="אפשרות ${ansCount}">`;
+        } else {
+            div.innerHTML = `
+                <input type="radio" name="corr" value="${ansCount}" class="correct-check">
+                <input type="text" id="a${ansCount}" placeholder="תשובה ${ansCount}">
+            `;
+        }
+        document.getElementById('answers-list').appendChild(div);
+        if (ansCount === 6) document.getElementById('add-ans-btn').style.display = 'none';
+    }
+
+    // ========== לוגיקת תמונה ==========
+    function setImgMode(m) {
+        modeImg = m;
+        document.getElementById('sec-upload').style.display = m === 'upload' ? 'block' : 'none';
+        document.getElementById('sec-local-img').style.display = m === 'local' ? 'block' : 'none';
+        document.getElementById('tab-u').classList.toggle('active', m === 'upload');
+        document.getElementById('tab-l-img').classList.toggle('active', m === 'local');
+        
+        if (m === 'upload' && document.getElementById('c-in').files[0]) {
+            previewUpload(document.getElementById('c-in'));
+        } else if (m === 'upload' && finalUrl.startsWith('http')) {
+             togglePlayerImg(true, finalUrl);
+        } else if (m === 'local') {
+             checkLocalImg();
+        } else {
+            togglePlayerImg(false);
+        }
+    }
+
+    function previewUpload(input) {
+        if (input.files && input.files[0]) {
+            const reader = new FileReader();
+            reader.onload = e => { 
+                togglePlayerImg(true, e.target.result);
+                document.getElementById('upload-text').innerText = "נבחרה תמונה: " + input.files[0].name;
+            };
+            reader.readAsDataURL(input.files[0]);
+        }
+    }
+
+    function togglePlayerImg(show, src = null) {
+        document.getElementById('p-wrap-img').style.display = show ? 'block' : 'none';
+        const img = document.getElementById('v-img');
+        if (show) { img.style.display = 'inline-block'; if (src) img.src = src; } 
+        else { img.style.display = 'none'; img.src = ""; }
+    }
+
+    /* תיקון 2: פונקציית ניקוי מסודרת לחלוטין גם עבור ה-input החדש של התמונה */
+    function clearMediaImg() {
+        finalUrl = ""; 
+        document.getElementById('l-name-img').value = "";
+        document.getElementById('c-in').value = "";
+        document.getElementById('upload-text').innerText = "לחץ להחלפת התמונה מהמחשב";
+        togglePlayerImg(false);
+    }
+
+    // ========== לוגיקת וידאו ==========
+    function setVidMode(m) {
+        modeVid = m;
+        document.getElementById('sec-local-vid').style.display = m === 'local' ? 'block' : 'none';
+        document.getElementById('sec-cloud-vid').style.display = m === 'cloud' ? 'block' : 'none';
+        document.getElementById('tab-l-vid').classList.toggle('active', m === 'local');
+        document.getElementById('tab-c').classList.toggle('active', m === 'cloud');
+        
+        if(m === 'local') checkLocalVid();
+        else if(m === 'cloud' && finalUrl.startsWith('http')) togglePlayerVid(true, 'cloud', finalUrl);
+        else togglePlayerVid(false);
+    }
+
+    function checkDrive() {
+        let url = document.getElementById('drive-url').value.trim();
+        if (!url) return;
+        let videoId = "";
+        if (url.includes("file/d/")) { videoId = url.split("file/d/")[1].split("/")[0]; } 
+        else if (url.includes("id=")) { videoId = url.split("id=")[1].split("&")[0]; }
+
+        if (videoId) {
+            finalUrl = `https://drive.google.com/file/d/${videoId}/preview`;
+            togglePlayerVid(true, 'cloud', finalUrl);
+        } else {
+            finalUrl = url;
+            togglePlayerVid(true, 'cloud', url);
+        }
+    }
+
+    function togglePlayerVid(show, type, src) {
+        document.getElementById('p-wrap-vid').style.display = show ? 'block' : 'none';
+        const vL = document.getElementById('v-local'), vC = document.getElementById('v-cloud');
+        vL.style.display = (show && type === 'local') ? 'block' : 'none';
+        vC.style.display = (show && type === 'cloud') ? 'block' : 'none';
+        if(src) { if(type==='local') { vL.src = src; } else { vC.src = src; } }
+    }
+
+    function clearMediaVid() {
+        finalUrl = ""; 
+        document.getElementById('l-name-vid').value = "";
+        document.getElementById('drive-url').value = "";
+        togglePlayerVid(false);
+    }
+
+    // ========== גישה לתיקיות מקומיות ==========
+    async function initLocalHandles() {
+        const saved = await getSavedHandle();
+        if(saved && currentType === 3) {
+            dirHandleImg = saved;
+            document.getElementById('f-status-img').innerText = "תיקייה: " + saved.name;
+            if(await dirHandleImg.queryPermission({mode: 'read'}) === 'granted') {
+                document.getElementById('f-btn-img').innerText = "החלף תיקייה";
+                await loadLocalFilesListImg();
+                // preselect the option matching the FULL stored filename (LOCAL:<fullname>)
+                if (finalUrl.startsWith('LOCAL:')) {
+                    document.getElementById('l-name-img').value = finalUrl.slice(6);
+                }
+                // התיקון: בודק שבאמת אנחנו על מצב מקומי לפני שהוא מעדכן/מעלים את הנגן
+                if (modeImg === 'local') checkLocalImg();
+            }
+        }
+        if(saved && currentType === 4) {
+            dirHandleVid = saved;
+            document.getElementById('f-status-vid').innerText = "תיקייה: " + saved.name;
+            if(await dirHandleVid.queryPermission({mode: 'read'}) === 'granted') {
+                document.getElementById('f-btn-vid').innerText = "החלף תיקייה";
+                await loadLocalFilesListVid();
+                // preselect the option matching the FULL stored filename (LOCAL:<fullname>)
+                if (finalUrl.startsWith('LOCAL:')) {
+                    document.getElementById('l-name-vid').value = finalUrl.slice(6);
+                }
+                // התיקון: בודק שבאמת אנחנו על מצב מקומי לפני שהוא מעדכן/מעלים את הנגן
+                if (modeVid === 'local') checkLocalVid();
+            }
+        }
+    }
+
+    async function accessFolderImg() {
+        try {
+            dirHandleImg = await window.showDirectoryPicker();
+            saveHandle(dirHandleImg);
+            document.getElementById('f-status-img').innerText = "תיקייה: " + dirHandleImg.name;
+            document.getElementById('f-btn-img').innerText = "החלף תיקייה";
+            loadLocalFilesListImg();
+        } catch(e){}
+    }
+
+    /* טעינת רשימת התמונות לתוך ה-select — הערך והטקסט הם השם המלא כולל סיומת (זהה ל-add-q-image) */
+    async function loadLocalFilesListImg() {
+        const selectEl = document.getElementById('l-name-img');
+        selectEl.innerHTML = '<option value="">בחר תמונה...</option>';
+        if (!dirHandleImg) return;
+        const validExts = ['.jpg', '.jpeg', '.png', '.webp', '.gif'];
+        try {
+            for await (const entry of dirHandleImg.values()) {
+                if (entry.kind === 'file') {
+                    const ext = validExts.find(e => entry.name.toLowerCase().endsWith(e));
+                    if (ext) {
+                        const option = document.createElement('option');
+                        option.value = entry.name; // שם מלא כולל סיומת למניעת התנגשות שמות
+                        option.innerText = entry.name;
+                        selectEl.appendChild(option);
+                    }
+                }
+            }
+        } catch(e) {}
+    }
+
+    /* בדיקת התמונה הנבחרת ב-select והצגת התצוגה המקדימה — פתרון לפי שם מלא מדויק (זהה ל-add-q-image) */
+    async function checkLocalImg() {
+        const val = document.getElementById('l-name-img').value.trim();
+        if(!val || !dirHandleImg) { togglePlayerImg(false); return; }
+        try {
+            let fh = null;
+            try { fh = await dirHandleImg.getFileHandle(val); } catch(e) {} // שם מלא מדויק כולל סיומת
+            if(fh) {
+                const file = await fh.getFile();
+                finalUrl = "LOCAL:" + val;
+                togglePlayerImg(true, URL.createObjectURL(file));
+            } else { togglePlayerImg(false); }
+        } catch(e) { togglePlayerImg(false); }
+    }
+
+    async function accessFolderVid() {
+        try {
+            dirHandleVid = await window.showDirectoryPicker();
+            saveHandle(dirHandleVid);
+            document.getElementById('f-status-vid').innerText = "תיקייה: " + dirHandleVid.name;
+            document.getElementById('f-btn-vid').innerText = "החלף תיקייה";
+            loadLocalFilesListVid();
+        } catch(e){}
+    }
+
+    async function loadLocalFilesListVid() {
+        const selectEl = document.getElementById('l-name-vid');
+        selectEl.innerHTML = '<option value="">בחר סרטון...</option>';
+        if (!dirHandleVid) return;
+        try {
+            for await (const entry of dirHandleVid.values()) {
+                if (entry.kind === 'file') {
+                    const ext = vidValidExts.find(e => entry.name.toLowerCase().endsWith(e));
+                    if (ext) {
+                        const option = document.createElement('option');
+                        option.value = entry.name; // שם מלא כולל סיומת למניעת התנגשות שמות
+                        option.innerText = entry.name;
+                        selectEl.appendChild(option);
+                    }
+                }
+            }
+        } catch(e) {}
+    }
+
+    // סיומות וידאו נתמכות — רק כאלה שהדפדפן מנגן (זהה ל-add-q-video)
+    const vidValidExts = ['.mp4', '.webm', '.m4v'];
+
+    async function checkLocalVid() {
+        const val = document.getElementById('l-name-vid').value.trim();
+        if(!val || !dirHandleVid) { togglePlayerVid(false); return; }
+        try {
+            let fh = null;
+            try { fh = await dirHandleVid.getFileHandle(val); } catch(e) {} // שם מלא מדויק כולל סיומת
+            if(fh) {
+                const file = await fh.getFile();
+                finalUrl = "LOCAL:" + val;
+                togglePlayerVid(true, 'local', URL.createObjectURL(file));
+            } else {
+                togglePlayerVid(false);
+            }
+        } catch(e) { togglePlayerVid(false); }
+    }
+
+    // מפתח שמירת התיקייה לפי שם המשחק הנוכחי — כל משחק זוכר תיקייה משלו (זהה לשאר הדפים)
+    function handleKey() {
+        return 'f:' + (sessionStorage.getItem('current_game_name') || '');
+    }
+
+    async function saveHandle(h) {
+        const db = await openDB();
+        if (!db) return;
+        db.transaction('h', 'readwrite').objectStore('h').put(h, handleKey());
+    }
+    async function getSavedHandle() {
+        const db = await openDB();
+        if (!db) return null;
+        return new Promise(r => {
+            const req = db.transaction('h').objectStore('h').get(handleKey());
+            req.onsuccess = () => r(req.result);
+            req.onerror = () => r(null);
+        });
+    }
+    function openDB() {
+        return new Promise(r => {
+            const req = indexedDB.open('fDB', 1);
+            req.onupgradeneeded = e => e.target.result.createObjectStore('h');
+            req.onsuccess = e => r(e.target.result);
+            req.onerror = () => r(null);
+        });
+    }
+
+    // ========== שמירת הנתונים בשרת ==========
+    async function doSave() {
+        const saveBtn = document.getElementById('save-btn');
+        const qText = document.getElementById('q-val').value.trim();
+        const a1 = document.getElementById('a1')?.value.trim();
+        const a2 = document.getElementById('a2')?.value.trim();
+        
+        if (!qText || !a1 || !a2) {
+            Swal.fire('שגיאה', 'חובה למלא שאלה ולפחות 2 תשובות!', 'error');
+            return;
+        }
+
+        // עבור שאלות מנוקדות (רגילה/תמונה/וידאו) חובה שהתשובה המסומנת כנכונה תהיה קיימת ומלאה
+        if (currentType !== 2 && currentType !== 5) {
+            const correctRadio = document.querySelector('input[name="corr"]:checked');
+            const correctAnsNum = correctRadio ? parseInt(correctRadio.value) : null;
+            const correctField = correctAnsNum ? document.getElementById('a' + correctAnsNum) : null;
+            if (!correctField || !correctField.value.trim()) {
+                Swal.fire('שגיאה', 'התשובה שסומנה כנכונה ריקה! יש לסמן תשובה קיימת שמולאה.', 'error');
+                return;
+            }
+        }
+
+        saveBtn.disabled = true;
+        saveBtn.innerText = "שומר...";
+
+        try {
+            let mediaToSave = finalUrl;
+            
+            if (currentType === 3 && modeImg === 'upload') {
+                const fileInput = document.getElementById('c-in');
+                if (fileInput.files && fileInput.files[0]) {
+                    const file = fileInput.files[0];
+                    const compressedBlob = await compressImage(file);
+                    const fileName = `img_${Date.now()}.jpg`;
+                    const { error: upErr } = await supabaseClient.storage.from('game-media').upload(fileName, compressedBlob);
+                    if (upErr) throw upErr;
+                    const { data: urlData } = supabaseClient.storage.from('game-media').getPublicUrl(fileName);
+                    mediaToSave = urlData.publicUrl;
+                }
+            }
+
+            let correctAns = null;
+            if (currentType !== 2 && currentType !== 5) {
+                const radio = document.querySelector('input[name="corr"]:checked');
+                if (radio) correctAns = parseInt(radio.value);
+            }
+
+            const updates = {
+                question_text: qText,
+                media_url: mediaToSave,
+                ans1: a1,
+                ans2: a2,
+                ans3: (document.getElementById('a3')?.value || '').trim() || null,
+                ans4: (document.getElementById('a4')?.value || '').trim() || null,
+                ans5: (document.getElementById('a5')?.value || '').trim() || null,
+                ans6: (document.getElementById('a6')?.value || '').trim() || null,
+                correct_answer: correctAns,
+                timer_seconds: Math.min(600, Math.max(5, parseInt(document.getElementById('q-t').value) || 30))
+            };
+
+            const { error } = await supabaseClient.from('game_questions').update(updates).eq('id', qId);
+            if (error) throw error;
+            window.location.href = 'create-game.html';
+            
+        } catch (err) {
+            Swal.fire("שגיאה", err.message, "error");
+            saveBtn.disabled = false;
+            saveBtn.innerHTML = '<i class="fas fa-save"></i> שמור שינויים';
+        }
+    }
+
+    async function compressImage(file) {
+        return new Promise((resolve, reject) => {
+            const img = new Image();
+            // קובץ שהדפדפן לא יודע לפענח (למשל HEIC מאייפון): בלי זה ההבטחה לא נגמרת והכפתור נתקע על "שומר..."
+            img.onerror = () => reject(new Error('לא ניתן לקרוא את התמונה. שמרו אותה כ-JPG או PNG ונסו שוב.'));
+            img.src = URL.createObjectURL(file);
+            img.onload = () => {
+                const canvas = document.createElement('canvas');
+                let width = img.width, height = img.height, max = 1000;
+                if (width > max) { height *= max / width; width = max; }
+                canvas.width = width; canvas.height = height;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, width, height);
+                canvas.toBlob(blob => resolve(blob), 'image/jpeg', 0.7);
+            };
+        });
+    }
+</script>
+</body>
+</html>

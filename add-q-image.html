@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" class="ka ka-add-q-image">
+<head>
+    <meta charset="UTF-8">
+    <title>הוספת שאלת תמונה - הקליק המנצח</title>
+    <script src="assets/vendor/supabase.js"></script>
+    <script src="assets/klik-auth.js"></script>
+    <script src="assets/site-common.js"></script>
+    <script>requireLogin();   /* דף למשתמש מחובר בלבד */</script>
+    <script src="assets/vendor/sweetalert2.all.min.js"></script>
+    <link rel="stylesheet" href="assets/vendor/fa.css">
+    
+    <style>
+        :root { 
+            --accent: #23a6d5; 
+            --glass: rgba(255, 255, 255, 0.15);
+            --bg-gradient: linear-gradient(-45deg, #ee7752, #e73c7e, #23a6d5, #23d5ab);
+        }
+
+        body { 
+            margin: 0; font-family: 'Segoe UI', sans-serif; 
+            background: var(--bg-gradient); background-size: 400% 400%; animation: gradient 15s ease infinite;
+            color: white; display: flex; justify-content: center; align-items: center; min-height: 100vh; overflow-x: hidden; padding: 20px;
+        }
+
+        @keyframes gradient { 0% {background-position: 0% 50%;} 50% {background-position: 100% 50%;} 100% {background-position: 0% 50%;} }
+
+        #bubbles-container { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+        .bubble { position: absolute; bottom: -100px; background: rgba(255, 255, 255, 0.1); border-radius: 50%; animation: rise infinite linear; }
+        @keyframes rise { from { transform: translateY(0); opacity: 0.5; } to { transform: translateY(-120vh); opacity: 0; } }
+
+        .container { width: 100%; max-width: 600px; background: rgba(255, 255, 255, 0.15); backdrop-filter: blur(15px); padding: 30px; border-radius: 25px; box-shadow: 0 10px 30px rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.2); position: relative; z-index: 1;}
+        
+        .tabs-container { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+        .tab-btn { flex: 1; padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.3); background: rgba(0,0,0,0.2); color: white; cursor: pointer; font-weight: bold; transition: 0.3s; font-size: 0.95rem; white-space: nowrap;}
+        .tab-btn.active { background: white; color: #e73c7e; }
+
+        input, textarea, select { width: 100%; padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.3); background: rgba(0,0,0,0.2); color: white; box-sizing: border-box; outline: none; margin-top: 8px; font-size: 1rem; }
+        select option { color: black; }
+        
+        label { display: block; margin-top: 15px; font-weight: bold; }
+
+        .ans-row { display: flex; align-items: center; gap: 15px; margin-top: 10px; }
+        .correct-check { width: 25px; height: 25px; cursor: pointer; accent-color: #23d5ab; }
+
+        .player-wrapper { width: 100%; min-height: 150px; background: rgba(0,0,0,0.5); border-radius: 15px; margin: 15px 0; display: none; overflow: hidden; position: relative; border: 2px solid rgba(255,255,255,0.3); text-align: center; }
+        .player-wrapper img { max-width: 100%; max-height: 300px; object-fit: contain; }
+
+        .action-btns { display: flex; gap: 15px; margin-top: 25px; }
+        .btn { flex: 1; padding: 15px; border-radius: 12px; font-weight: bold; cursor: pointer; border: none; font-size: 1.1rem; transition: 0.3s; }
+        .btn-save { background: white; color: #e73c7e; }
+        .btn-save:hover { transform: scale(1.02); }
+        .btn-cancel { background: rgba(255,255,255,0.1); color: white; border: 1px solid white; text-decoration: none; text-align: center; display: flex; align-items: center; justify-content: center; }
+        .btn-cancel:hover { background: rgba(255,255,255,0.2); }
+
+        /* חלונית מותאמת אישית (glassmorphism) לאישור גישה לתיקייה */
+        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); backdrop-filter: blur(4px); z-index: 1000; display: none; justify-content: center; align-items: center; padding: 20px; }
+        .modal-overlay.open { display: flex; }
+        .modal-box { width: 100%; max-width: 420px; background: rgba(255, 255, 255, 0.15); backdrop-filter: blur(15px); padding: 30px; border-radius: 25px; box-shadow: 0 10px 30px rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.2); text-align: center; color: white; }
+        .modal-box h3 { margin: 0 0 15px; font-size: 1.3rem; }
+        .modal-box p { margin: 0 0 25px; line-height: 1.6; opacity: 0.95; }
+        .modal-actions { display: flex; gap: 15px; }
+        .modal-actions .btn { flex: 1; }
+    </style>
+    <link rel="stylesheet" href="assets/klik-admin.css">
+</head>
+<body>
+
+<div id="bubbles-container"></div>
+
+<!-- חלונית מותאמת אישית לפני פתיחת בורר התיקיות של המערכת -->
+<div class="modal-overlay" id="folder-modal">
+    <div class="modal-box">
+        <h3><i class="fas fa-folder-open"></i> גישה לתיקיית תמונות</h3>
+        <p>כדי לבחור תמונות מהמחשב צריך לאשר גישה לתיקייה. לאחר הלחיצה תיפתח חלונית של הדפדפן לבחירת התיקייה.</p>
+        <div class="modal-actions">
+            <button class="btn btn-cancel" onclick="closeFolderModal()">ביטול</button>
+            <button class="btn btn-save" onclick="confirmFolderModal()">בחר תיקייה</button>
+        </div>
+    </div>
+</div>
+
+<div class="container">
+    <h2 style="text-align:center; margin-bottom: 25px;"><i class="fas fa-image"></i> הוספת שאלת תמונה</h2>
+
+    <div class="tabs-container">
+        <button class="tab-btn active" id="tab-u" onclick="setMode('upload')">העלאה לענן (מומלץ)</button>
+        <button class="tab-btn" id="tab-l" onclick="setMode('local')">קובץ מקומי</button>
+    </div>
+
+    <div id="sec-upload">
+        <div id="up-zone" style="border: 2px dashed rgba(255,255,255,0.4); padding: 30px; text-align: center; border-radius: 15px; cursor: pointer; background: rgba(0,0,0,0.1);" onclick="document.getElementById('c-in').click()">
+            <i class="fas fa-upload" style="font-size: 2rem; margin-bottom: 10px;"></i>
+            <p style="margin: 0;" id="upload-text">לחץ לבחירת תמונה מהמחשב</p>
+        </div>
+        <input type="file" id="c-in" hidden accept="image/*" onchange="previewUpload(this)">
+    </div>
+
+    <div id="sec-local" style="display:none">
+        <div style="display:flex; gap:10px; margin-bottom:10px; align-items: center; flex-wrap: wrap;">
+            <button onclick="accessFolder()" id="f-btn" class="btn" style="padding:10px 15px; font-size:0.9rem; background:var(--accent); color:white; flex: none;">אשר גישה לתיקיית תמונות</button>
+            <button onclick="changeFolder()" id="f-change-btn" class="btn" style="padding:10px 15px; font-size:0.9rem; background:rgba(255,255,255,0.2); color:white; flex: none;">החלף תיקייה</button>
+            <div id="f-status" style="font-size:0.85rem; opacity: 0.9;">טרם אושרה תיקייה</div>
+        </div>
+        <select id="l-name" onchange="checkLocal()">
+            <option value="">בחר תמונה...</option>
+        </select>
+    </div>
+
+    <div class="player-wrapper" id="p-wrap">
+        <button onclick="clearMedia()" style="position:absolute; top:10px; left:10px; z-index:10; background:rgba(0,0,0,0.6); color:white; border:1px solid rgba(255,255,255,0.3); border-radius:8px; padding:5px 12px; cursor:pointer; font-family: inherit;">נקה תמונה</button>
+        <img id="v-img" style="display:none;">
+    </div>
+
+    <div style="margin-top:20px;">
+        <label>נוסח השאלה:</label>
+        <textarea id="q-val" rows="2" placeholder="מה תרצה לשאול על התמונה?"></textarea>
+        
+        <label>תשובות (סמן V על הנכונה):</label>
+        <div id="answers-list">
+            <div class="ans-row">
+                <input type="radio" name="corr" value="1" class="correct-check" checked>
+                <input type="text" id="a1" placeholder="תשובה 1">
+            </div>
+            <div class="ans-row">
+                <input type="radio" name="corr" value="2" class="correct-check">
+                <input type="text" id="a2" placeholder="תשובה 2">
+            </div>
+        </div>
+
+        <button id="add-ans-btn" class="btn" style="background: rgba(255,255,255,0.2); color: white; padding: 10px; width: 100%; margin-top: 15px; font-size: 1rem;" onclick="addNewAnswer()">
+            <i class="fas fa-plus"></i> הוסף תשובה (עד 6)
+        </button>
+        
+        <div style="display:flex; gap:15px; margin-top:20px;">
+            <div style="flex: 1;">
+                <label style="margin-top:0;">זמן (שניות):</label>
+                <input type="number" id="q-t" value="30">
+            </div>
+        </div>
+    </div>
+
+    <div class="action-btns">
+        <a href="create-game.html" class="btn btn-cancel">ביטול</a>
+        <button class="btn btn-save" id="save-btn" onclick="doSave()">
+            <i class="fas fa-save"></i> שמור שאלה
+        </button>
+    </div>
+</div>
+
+<script>
+    const supabaseClient = supabase.createClient(SB_URL, SB_KEY);
+    
+    let mode = 'upload', dirHandle = null, finalUrl = "";
+    let ansCount = 2;
+
+    window.onload = async () => {
+        createBubbles();
+        // בכל משחק תיקייה נפרדת: מפתח השמירה כולל את שם המשחק הנוכחי
+        const saved = await getSavedHandle();
+        if(saved) {
+            dirHandle = saved;
+            document.getElementById('f-status').innerText = "תיקייה: " + saved.name;
+            const perm = await dirHandle.queryPermission({mode: 'read'});
+            if(perm === 'granted') {
+                // כבר יש הרשאה לתיקייה של המשחק הזה — טוענים את הקבצים
+                document.getElementById('f-btn').innerText = "אשר גישה";
+                document.getElementById('f-btn').style.display = 'none';
+                loadLocalFilesList();
+                checkLocal();
+            } else {
+                // יש תיקייה שמורה למשחק אך צריך לחדש הרשאה
+                document.getElementById('f-btn').innerText = "אשר גישה";
+                document.getElementById('f-btn').style.display = '';
+            }
+        }
+        // כפתור "החלף תיקייה" תמיד זמין (גם אם אין תיקייה שמורה למשחק זה)
+    };
+
+    // ===== חלונית מותאמת אישית לבחירת תיקייה =====
+    let modalResolve = null;
+    function showFolderModal() {
+        return new Promise(resolve => {
+            modalResolve = resolve;
+            document.getElementById('folder-modal').classList.add('open');
+        });
+    }
+    function closeFolderModal() {
+        document.getElementById('folder-modal').classList.remove('open');
+        if (modalResolve) { const r = modalResolve; modalResolve = null; r(false); }
+    }
+    function confirmFolderModal() {
+        document.getElementById('folder-modal').classList.remove('open');
+        if (modalResolve) { const r = modalResolve; modalResolve = null; r(true); }
+    }
+
+    // בחירת תיקייה חדשה דרך הדפדפן ושמירתה עבור המשחק הנוכחי
+    async function pickNewFolder() {
+        const ok = await showFolderModal();
+        if (!ok) return;
+        try {
+            const handle = await window.showDirectoryPicker();
+            dirHandle = handle;
+            await saveHandle(handle);
+            document.getElementById('f-status').innerText = "תיקייה: " + handle.name;
+            document.getElementById('f-btn').style.display = 'none';
+            loadLocalFilesList();
+            checkLocal();
+        } catch(e){}
+    }
+
+    function setMode(m) {
+        mode = m;
+        document.getElementById('sec-upload').style.display = m === 'upload' ? 'block' : 'none';
+        document.getElementById('sec-local').style.display = m === 'local' ? 'block' : 'none';
+        
+        document.getElementById('tab-u').classList.toggle('active', m === 'upload');
+        document.getElementById('tab-l').classList.toggle('active', m === 'local');
+        
+        // הצגת תצוגה מקדימה אם כבר קיים מידע בלשונית
+        if (m === 'upload' && document.getElementById('c-in').files[0]) {
+            previewUpload(document.getElementById('c-in'));
+        } else if (m === 'local' && finalUrl.startsWith('LOCAL:')) {
+            checkLocal();
+        } else {
+            togglePlayer(false);
+        }
+    }
+
+    function previewUpload(input) {
+        if (input.files && input.files[0]) {
+            const reader = new FileReader();
+            reader.onload = e => { 
+                togglePlayer(true, e.target.result);
+                document.getElementById('upload-text').innerText = "נבחרה תמונה: " + input.files[0].name;
+            };
+            reader.readAsDataURL(input.files[0]);
+        }
+    }
+
+    async function accessFolder() {
+        try {
+            // אם קיימת תיקייה שמורה למשחק זה — מבקשים חידוש הרשאה (הפרומפט של הדפדפן אינו ניתן לעיצוב)
+            if(dirHandle) {
+                if(await dirHandle.requestPermission({mode: 'read'}) === 'granted') {
+                    document.getElementById('f-btn').style.display = 'none';
+                    loadLocalFilesList();
+                    checkLocal();
+                }
+            } else {
+                // אין תיקייה שמורה — מציגים תחילה את החלונית המותאמת ואז את בורר התיקיות
+                await pickNewFolder();
+            }
+        } catch(e){}
+    }
+
+    // "החלף תיקייה" — תמיד מאפשר לבחור תיקייה חדשה ולדרוס את השמורה
+    async function changeFolder() {
+        await pickNewFolder();
+    }
+
+    async function loadLocalFilesList() {
+        const selectEl = document.getElementById('l-name');
+        selectEl.innerHTML = '<option value="">בחר תמונה...</option>';
+        if (!dirHandle) return;
+        
+        const validExts = ['.jpg', '.jpeg', '.png', '.webp', '.gif'];
+        try {
+            for await (const entry of dirHandle.values()) {
+                if (entry.kind === 'file') {
+                    const nameLower = entry.name.toLowerCase();
+                    const ext = validExts.find(e => nameLower.endsWith(e));
+                    if (ext) {
+                        const option = document.createElement('option');
+                        option.value = entry.name; // שם מלא כולל סיומת למניעת התנגשות שמות
+                        option.innerText = entry.name;
+                        selectEl.appendChild(option);
+                    }
+                }
+            }
+        } catch(e) {}
+    }
+
+    async function checkLocal() {
+        const val = document.getElementById('l-name').value.trim();
+        if(!val || !dirHandle) {
+            togglePlayer(false);
+            return;
+        }
+        try {
+            const perm = await dirHandle.queryPermission({mode: 'read'});
+            if(perm !== 'granted') return;
+            
+            let fh = null;
+            try {
+                fh = await dirHandle.getFileHandle(val); // שם מלא מדויק כולל סיומת
+            } catch(e) {}
+            if(fh) {
+                const file = await fh.getFile();
+                finalUrl = "LOCAL:" + val;
+                togglePlayer(true, URL.createObjectURL(file));
+            } else {
+                togglePlayer(false);
+            }
+        } catch(e) { togglePlayer(false); }
+    }
+
+    function togglePlayer(show, src = null) {
+        document.getElementById('p-wrap').style.display = show ? 'block' : 'none';
+        const img = document.getElementById('v-img');
+        if (show) {
+            img.style.display = 'inline-block';
+            if (src) img.src = src;
+        } else {
+            img.style.display = 'none';
+            img.src = "";
+        }
+    }
+
+    function clearMedia() {
+        finalUrl = ""; 
+        document.getElementById('l-name').value = "";
+        document.getElementById('c-in').value = "";
+        document.getElementById('upload-text').innerText = "לחץ לבחירת תמונה מהמחשב";
+        togglePlayer(false);
+    }
+
+    function addNewAnswer() {
+        if (ansCount >= 6) return;
+        ansCount++;
+        const div = document.createElement('div');
+        div.className = 'ans-row';
+        div.innerHTML = `
+            <input type="radio" name="corr" value="${ansCount}" class="correct-check">
+            <input type="text" id="a${ansCount}" placeholder="תשובה ${ansCount}">
+        `;
+        document.getElementById('answers-list').appendChild(div);
+        if (ansCount === 6) document.getElementById('add-ans-btn').style.display = 'none';
+    }
+
+    async function compressImage(file) {
+        return new Promise((resolve, reject) => {
+            const img = new Image();
+            // קובץ שהדפדפן לא יודע לפענח (למשל HEIC מאייפון): בלי זה ההבטחה לא נגמרת והכפתור נתקע על "שומר..."
+            img.onerror = () => reject(new Error('לא ניתן לקרוא את התמונה. שמרו אותה כ-JPG או PNG ונסו שוב.'));
+            img.src = URL.createObjectURL(file);
+            img.onload = () => {
+                const canvas = document.createElement('canvas');
+                let width = img.width, height = img.height, max = 1000;
+                if (width > max) { height *= max / width; width = max; }
+                canvas.width = width; canvas.height = height;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, width, height);
+                canvas.toBlob(blob => resolve(blob), 'image/jpeg', 0.7);
+            };
+        });
+    }
+
+    async function doSave() {
+        const saveBtn = document.getElementById('save-btn');
+        
+        const qText = document.getElementById('q-val').value.trim();
+        const a1 = document.getElementById('a1').value.trim();
+        const a2 = document.getElementById('a2').value.trim();
+        
+        // ולידציה של בחירת תמונה בהתאם ללשונית שנבחרה
+        if (mode === 'upload' && !document.getElementById('c-in').files[0]) {
+            Swal.fire('שגיאה', 'חובה לבחור תמונה להעלאה!', 'error');
+            return;
+        }
+        if (mode === 'local' && !finalUrl) {
+            Swal.fire('שגיאה', 'חובה להוסיף תמונה או קישור תקין!', 'error');
+            return;
+        }
+        if (!qText || !a1 || !a2) {
+            Swal.fire('שגיאה', 'חובה למלא שאלה ולפחות 2 תשובות!', 'error');
+            return;
+        }
+
+        const correctAnsNum = parseInt(document.querySelector('input[name="corr"]:checked').value);
+        if (!document.getElementById('a' + correctAnsNum) || !document.getElementById('a' + correctAnsNum).value.trim()) {
+            Swal.fire('שגיאה', 'התשובה שסומנה כנכונה ריקה! יש לסמן תשובה קיימת שמולאה.', 'error');
+            return;
+        }
+
+        saveBtn.disabled = true;
+        saveBtn.innerText = "שומר...";
+
+        try {
+            const userId = sessionStorage.getItem('user_id_number') || localStorage.getItem('user_id');
+            const gameName = sessionStorage.getItem('current_game_name');
+
+            // מציאת המיקום הבא בתור למניעת כפילויות (כמו בשאר הדפים)
+            const { data: lastQuestions } = await supabaseClient
+                .from('game_questions')
+                .select('order_index')
+                .eq('game_name', gameName)
+                .eq('creator_id', userId)
+                .order('order_index', { ascending: false, nullsFirst: false })
+                .limit(1);
+
+            let nextIndex = 1;
+            if (lastQuestions && lastQuestions.length > 0) {
+                nextIndex = Math.floor(lastQuestions[0].order_index) + 1;
+            }
+
+            let mediaToSave = finalUrl;
+            let expiry = null;
+
+            // אם הלשונית היא העלאה לענן, מכווצים ומעלים את הקובץ ל-Supabase
+            if (mode === 'upload') {
+                const file = document.getElementById('c-in').files[0];
+                const compressedBlob = await compressImage(file);
+                const fileName = `img_${Date.now()}.jpg`;
+                const { error: upErr } = await supabaseClient.storage.from('game-media').upload(fileName, compressedBlob);
+                if (upErr) throw upErr;
+                const { data: urlData } = supabaseClient.storage.from('game-media').getPublicUrl(fileName);
+                mediaToSave = urlData.publicUrl;
+                
+                // לוגיקת תוקף חודש קדימה (מהקוד המקורי)
+                let expDate = new Date();
+                expDate.setDate(expDate.getDate() + 30);
+                expiry = expDate.toISOString();
+            }
+
+            const questionData = {
+                creator_id: userId,
+                game_name: gameName,
+                question_type: 3, // סוג שאלת תמונה
+                question_text: qText,
+                media_url: mediaToSave,
+                expires_at: expiry,
+                ans1: a1,
+                ans2: a2,
+                ans3: (document.getElementById('a3')?.value || '').trim() || null,
+                ans4: (document.getElementById('a4')?.value || '').trim() || null,
+                ans5: (document.getElementById('a5')?.value || '').trim() || null,
+                ans6: (document.getElementById('a6')?.value || '').trim() || null,
+                correct_answer: correctAnsNum,
+                timer_seconds: Math.min(600, Math.max(5, parseInt(document.getElementById('q-t').value) || 30)),
+                order_index: nextIndex
+            };
+
+            const { error } = await supabaseClient.from('game_questions').insert([questionData]);
+            if (error) throw error;
+            window.location.href = 'create-game.html';
+
+        } catch (err) {
+            Swal.fire("שגיאה", err.message, "error");
+            saveBtn.disabled = false;
+            saveBtn.innerText = "שמור שאלה";
+        }
+    }
+
+    // מפתח שמירת התיקייה לפי שם המשחק הנוכחי — כל משחק זוכר תיקייה משלו
+    function handleKey() {
+        const g = sessionStorage.getItem('current_game_name') || '';
+        return 'f:' + g;
+    }
+
+    // פונקציות עזר לשמירת התיקייה בזיכרון המקומי (לפי משחק)
+    async function saveHandle(h) {
+        const db = await openDB();
+        if (!db) return;
+        db.transaction('h', 'readwrite').objectStore('h').put(h, handleKey());
+    }
+    async function getSavedHandle() {
+        const db = await openDB();
+        if (!db) return null;
+        return new Promise(r => {
+            const req = db.transaction('h').objectStore('h').get(handleKey());
+            req.onsuccess = () => r(req.result);
+            req.onerror = () => r(null);
+        });
+    }
+    function openDB() {
+        return new Promise(r => {
+            const req = indexedDB.open('fDB', 1);
+            req.onupgradeneeded = e => e.target.result.createObjectStore('h');
+            req.onsuccess = e => r(e.target.result);
+            req.onerror = () => r(null);
+        });
+    }
+</script>
+</body>
+</html>

@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" class="ka ka-dashboard">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>הקליק המנצח - האזור האישי</title>
+    <script src="assets/vendor/supabase.js"></script>
+    <script src="assets/klik-auth.js"></script>
+    <script src="assets/site-common.js"></script>
+    <script>requireLogin();   /* דף למשתמש מחובר בלבד */</script>
+    <link rel="stylesheet" href="assets/vendor/fa.css">
+    
+    <style>
+        :root {
+            --glass: rgba(255, 255, 255, 0.15);
+            --glass-border: rgba(255, 255, 255, 0.25);
+        }
+
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', sans-serif;
+            min-height: 100vh;
+            background: linear-gradient(-45deg, #ee7752, #e73c7e, #23a6d5, #23d5ab);
+            background-size: 400% 400%;
+            animation: gradientBG 15s ease infinite;
+            color: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow-x: hidden;
+        }
+
+        @keyframes gradientBG {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        /* בועות רקע */
+        #bubbles-container {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        .bubble {
+            position: absolute;
+            bottom: -100px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 50%;
+            animation: rise linear infinite;
+        }
+
+        @keyframes rise { to { transform: translateY(-120vh) rotate(360deg); } }
+
+        header {
+            width: 100%;
+            padding: 20px 40px;
+            background: rgba(0, 0, 0, 0.1);
+            backdrop-filter: blur(10px);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--glass-border);
+            box-sizing: border-box;
+        }
+
+        .user-greeting {
+            font-size: 1.4rem;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .logout-btn {
+            background: rgba(255, 255, 255, 0.2);
+            border: 1px solid var(--glass-border);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 12px;
+            text-decoration: none;
+            transition: 0.3s;
+        }
+
+        .logout-btn:hover { background: #e74c3c; }
+
+        .container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            width: 90%;
+            max-width: 1100px;
+            padding: 40px 0;
+        }
+
+        .welcome-title {
+            text-align: center;
+            margin-bottom: 50px;
+        }
+
+        .welcome-title h1 { font-size: 3rem; margin: 0; text-shadow: 0 4px 10px rgba(0,0,0,0.2); }
+
+        .action-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 30px;
+            width: 100%;
+        }
+
+        .card {
+            background: var(--glass);
+            backdrop-filter: blur(15px);
+            border: 1px solid var(--glass-border);
+            border-radius: 30px;
+            padding: 40px 20px;
+            text-align: center;
+            text-decoration: none;
+            color: white;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .card:hover {
+            transform: translateY(-15px);
+            background: rgba(255, 255, 255, 0.25);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+        }
+
+        .card i { font-size: 4rem; margin-bottom: 25px; }
+        .icon-game { color: #00dbde; }
+        .icon-profile { color: #ffffff; }
+        .icon-list { color: #f093fb; }
+
+        .card h3 { font-size: 1.8rem; margin: 10px 0; }
+        .card p { opacity: 0.9; font-size: 1.1rem; }
+
+    </style>
+    <link rel="stylesheet" href="assets/klik-admin.css">
+</head>
+<body>
+
+    <div id="bubbles-container"></div>
+
+    <header>
+        <div class="user-greeting">
+            <i class="fas fa-user-circle"></i>
+            <span id="user-display-name">טוען...</span>
+        </div>
+        <a href="index.html" onclick="return logout()" class="logout-btn">התנתקות</a>
+    </header>
+
+    <div class="container">
+        <div class="welcome-title">
+            <h1>האזור האישי</h1>
+            <p>ניהול המשחקים שלך</p>
+        </div>
+
+        <div class="action-grid">
+            <a href="init-game.html" class="card">
+                <i class="fas fa-plus-circle icon-game"></i>
+                <h3>יצירת משחק חדש</h3>
+                <p>הגדרת שאלות, תשובות ושלבים</p>
+            </a>
+
+            <a href="edit-profile.html" class="card">
+                <i class="fas fa-user-cog icon-profile"></i>
+                <h3>עריכת פרטים</h3>
+                <p>עדכון שם, טלפון וסיסמה</p>
+            </a>
+
+            <a href="my-games.html" class="card">
+                <i class="fas fa-list-ol icon-list"></i>
+                <h3>המשחקים שלי</h3>
+                <p>צפייה וניהול משחקים קיימים</p>
+            </a>
+        </div>
+    </div>
+
+<script>
+    // 1. הגדרות חיבור (המפתחות שביקשת להוסיף)
+    const supabaseClient = supabase.createClient(SB_URL, SB_KEY);
+
+    window.onload = function() {
+        createBubbles(); // האנימציה שקיימת בדף שלך
+        
+        // 2. שימוש בעוגן תעודת הזהות מה-sessionStorage
+        const userId = sessionStorage.getItem('user_id_number') || localStorage.getItem('user_id');
+        const cachedName = localStorage.getItem('user_name');
+
+        if (!userId) {
+            // אם המשתמש לא מזוהה, שליחה לדף הכניסה (וודא שזה index או login לפי הצורך)
+            window.location.href = 'login.html'; 
+            return;
+        }
+
+        // הצגת השם השמור מיידית (לחוויה מהירה)
+        if (cachedName) {
+            document.getElementById('user-display-name').innerText = "שלום, " + cachedName;
+        }
+
+        // 3. עדכון חי מהשרת לפי העוגן (ת.ז.)
+        updateNameFromDatabase(userId);
+    };
+
+    async function updateNameFromDatabase(userId) {
+        try {
+            // השם של המשתמש המחובר, לפי אסימון ההתחברות
+            const me = await KlikAuth.verify();
+            const data = me && me.user_name;
+
+            if (data) {
+                // עדכון הטקסט על המסך במידה והשם השתנה בטבלה
+                document.getElementById('user-display-name').innerText = "שלום, " + data;
+                // שמירה בזיכרון המקומי למען הפעמים הבאות
+                localStorage.setItem('user_name', data);
+            }
+        } catch (e) { 
+            console.log("סנכרון נכשל, מציג נתונים מהזיכרון בלבד"); 
+        }
+    }
+
+    // פונקציית התנתקות - מנקה את כל הזיכרון (כולל העוגן)
+    function logout() { 
+        // מנתק בשרת ומנקה רק את פרטי ההתחברות (רשימות שמות והגדרות שבמחשב נשמרות)
+        KlikAuth.logout('index.html');
+        return false;
+    }
+
+</script>
+</body>
+</html>

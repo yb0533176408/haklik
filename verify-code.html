@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" class="ka ka-verify-code">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>הקליק המנצח - אימות קוד</title>
+    <link rel="stylesheet" href="assets/vendor/fa.css">
+    <style>
+        :root {
+            --glass: rgba(255, 255, 255, 0.15);
+            --glass-border: rgba(255, 255, 255, 0.25);
+            --success: #2ecc71;
+            --error: #e74c3c;
+        }
+
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', sans-serif;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            background: linear-gradient(-45deg, #ee7752, #e73c7e, #23a6d5, #23d5ab);
+            background-size: 400% 400%;
+            animation: gradientBG 15s ease infinite;
+            overflow: hidden;
+        }
+
+        @keyframes gradientBG {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        #bubbles-container {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        .bubble {
+            position: absolute;
+            bottom: -100px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 50%;
+            animation: rise linear infinite;
+        }
+
+        @keyframes rise { to { transform: translateY(-120vh) rotate(360deg); } }
+
+        .card {
+            background: var(--glass);
+            backdrop-filter: blur(15px);
+            border: 1px solid var(--glass-border);
+            padding: 40px;
+            border-radius: 25px;
+            width: 90%;
+            max-width: 400px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+            text-align: center;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+            text-align: right;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-size: 0.9rem;
+        }
+
+        input {
+            width: 100%;
+            padding: 15px;
+            border-radius: 12px;
+            border: 1px solid var(--glass-border);
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+            outline: none;
+            box-sizing: border-box;
+            text-align: center;
+            font-size: 1.5rem;
+            letter-spacing: 10px;
+        }
+
+        .btn-verify {
+            width: 100%;
+            padding: 15px;
+            border: none;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #00dbde 0%, #fc00ff 100%);
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+
+        #toast {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 12px 25px;
+            border-radius: 10px;
+            display: none;
+        }
+    </style>
+    <link rel="stylesheet" href="assets/klik-admin.css">
+</head>
+<body>
+
+    <div id="bubbles-container"></div>
+
+    <div class="card">
+        <i class="fas fa-shield-alt fa-3x" style="margin-bottom: 15px;"></i>
+        <h2>אימות קוד</h2>
+        <p id="info-text" style="font-size: 0.9rem; margin-bottom: 25px;">הזן את הקוד שנשלח אליך למייל</p>
+        
+        <form id="verify-form">
+            <div class="input-group">
+                <input type="text" id="user-code" placeholder="000000" maxlength="6" required>
+            </div>
+            <button type="submit" class="btn-verify">אמת קוד</button>
+        </form>
+
+        <div style="margin-top: 20px;">
+            <a href="forgot-password.html" style="color: white; text-decoration: none; font-size: 0.8rem;">שלח שוב</a>
+        </div>
+    </div>
+
+    <div id="toast"></div>
+
+    <script src="assets/klik-auth.js"></script>
+
+    <script src="assets/site-common.js"></script>
+    <script>
+        // הקוד נבדק בשרת (עד 5 ניסיונות, תוקף 15 דקות). בדפדפן נשמר רק המייל.
+        const userEmail = sessionStorage.getItem('reset_email');
+        if (!userEmail) window.location.href = 'forgot-password.html';
+
+        let verifying = false;
+        document.getElementById('verify-form').onsubmit = async (e) => {
+            e.preventDefault();
+            if (verifying) return;
+            const inputCode = document.getElementById('user-code').value.trim();
+            if (!/^[0-9]{6}$/.test(inputCode)) return showToast("יש להזין קוד בן 6 ספרות", false);
+            verifying = true;
+            try {
+                const r = await KlikAuth.rpc('klik_verify_reset', { p_email: userEmail, p_code: inputCode });
+                if (r && r.status === 'ok') {
+                    sessionStorage.setItem('reset_token', r.reset_token);
+                    sessionStorage.setItem('reset_id_number', r.id_number);
+                    showToast("הקוד אומת בהצלחה!", true);
+                    setTimeout(() => { window.location.href = 'new-password.html'; }, 1500);
+                    return;
+                }
+                if (r && r.status === 'bad' && r.left > 0) {
+                    showToast("קוד לא תקין, נשארו " + r.left + " ניסיונות", false);
+                } else {
+                    sessionStorage.removeItem('reset_email');
+                    showToast("הקוד פג תוקף או שהיו יותר מדי ניסיונות. יש לבקש קוד חדש", false);
+                    setTimeout(() => window.location.href = 'forgot-password.html', 2200);
+                }
+            } catch (err) {
+                showToast("שגיאה בתקשורת עם השרת", false);
+            }
+            verifying = false;
+        };
+
+        function showToast(msg, isSuccess) {
+            const t = document.getElementById('toast');
+            t.innerText = msg;
+            t.style.background = isSuccess ? 'var(--success)' : 'var(--error)';
+            t.style.display = 'block';
+            setTimeout(() => t.style.display = 'none', 3000);
+        }
+
+        createBubbles();
+    </script>
+</body>
+</html>

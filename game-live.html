@@ -1,0 +1,2421 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>מסך משחק - הקליק המנצח</title>
+    <link rel="preconnect" href="https://lpvmlngykdjxtmtngxes.supabase.co" crossorigin>
+    <script src="assets/vendor/supabase.js"></script>
+    <script src="assets/klik-auth.js"></script>
+    <script src="assets/vendor/chart.umd.min.js"></script>
+    <script src="assets/game-core.js"></script>
+    <link href="assets/vendor/gfonts.css" rel="stylesheet">
+    <link rel="stylesheet" href="assets/vendor/fa.css">
+    <style>
+        :root {
+            --gold:#D4AF37; --gold-light:#FFE566;
+            --gold-grad:linear-gradient(135deg,#FFE566 0%,#D4AF37 50%,#996515 100%);
+            --glass:rgba(255,255,255,0.12); --glass-border:rgba(255,255,255,0.25);
+        }
+        *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+        body,html{width:100%;height:100vh;overflow:hidden;font-family:'Assistant',sans-serif;color:white;
+            background:linear-gradient(-45deg,#ee7752,#e73c7e,#23a6d5,#23d5ab);
+            background-size:400% 400%;animation:gradientBG 15s ease infinite;position:relative;}
+        @keyframes gradientBG{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+        #particles{position:fixed;inset:0;z-index:0;pointer-events:none;}
+
+        /* seamless hand-off: operator-lobby's finale bloom fills the screen with THIS page's gradient,
+           so this page opens on the identical gradient and just fades the cover to reveal the content */
+        #arrival-cover{position:fixed;inset:0;z-index:9999;pointer-events:none;
+            background:linear-gradient(-45deg,#ee7752,#e73c7e,#23a6d5,#23d5ab);background-size:400% 400%;
+            animation:arrivalFade 0.8s ease 0.05s forwards;}
+        @keyframes arrivalFade{0%{opacity:1;}100%{opacity:0;}}
+
+        /* בועות רקע דקורטיביות (site-wide look) — נפרד לגמרי ממערכת הבועות הפונקציונלית (#bubbles-layer/.user-bubble) */
+        #bubbles-container{position:fixed;top:0;left:0;width:100%;height:100%;z-index:-1;pointer-events:none;}
+        .bubble{position:absolute;bottom:-100px;background:rgba(255,255,255,0.1);border-radius:50%;animation:rise linear infinite;}
+        @keyframes rise{to{transform:translateY(-120vh) rotate(360deg);}}
+
+        /* TOP HEADER */
+        #top-header{position:absolute;top:22px;left:3%;right:3%;display:flex;justify-content:space-between;align-items:center;z-index:10;pointer-events:none;}
+        .header-badge{position:relative;background:rgba(0,0,0,0.45);backdrop-filter:blur(20px);border:1px solid rgba(212,175,55,0.25);padding:10px 26px;border-radius:50px;font-size:1.1rem;font-weight:600;box-shadow:0 8px 30px rgba(0,0,0,0.3),inset 0 1px 0 rgba(255,255,255,0.08);display:flex;align-items:center;gap:12px;letter-spacing:0.5px;}
+        .header-badge::before{content:'';position:absolute;top:0;left:20%;right:20%;height:1px;background:linear-gradient(90deg,transparent,rgba(212,175,55,0.5),transparent);}
+        .header-badge i{color:var(--gold-light);filter:drop-shadow(0 0 6px rgba(212,175,55,0.7));}
+        .game-title-text{font-family:'Cinzel',serif;font-weight:700;color:#fff;letter-spacing:1px;}
+        .left-info-group{display:flex;gap:12px;}
+        .badge-cyan{border-color:rgba(0,242,254,0.35);}
+        .badge-cyan i{color:#00f2fe;filter:drop-shadow(0 0 5px rgba(0,242,254,0.7));}
+        .badge-gold{border-color:rgba(212,175,55,0.5);}
+        .badge-gold #game-number-label{font-family:'Cinzel',serif;font-weight:900;background:var(--gold-grad);-webkit-background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:3px;}
+
+        /* MAIN CARD */
+        .main-container{width:100%;height:100vh;display:flex;justify-content:center;align-items:center;position:relative;z-index:5;}
+        .instruction-card{position:relative;background:linear-gradient(145deg,rgba(255,255,255,0.07) 0%,rgba(212,175,55,0.04) 40%,rgba(0,0,0,0.5) 100%);backdrop-filter:blur(35px);border:1px solid rgba(212,175,55,0.2);border-top:1px solid rgba(212,175,55,0.45);border-radius:36px;padding:60px 80px;text-align:center;max-width:680px;width:84%;box-shadow:0 40px 80px rgba(0,0,0,0.5),inset 0 1px 0 rgba(255,255,255,0.1);animation:cardFloat 5s ease-in-out infinite;}
+        .instruction-card::before{content:'';position:absolute;top:0;left:12%;right:12%;height:1px;background:linear-gradient(90deg,transparent,rgba(212,175,55,0.55),transparent);}
+        .instruction-card::after{content:'';position:absolute;inset:16px;border:1px solid rgba(212,175,55,0.06);border-radius:26px;pointer-events:none;}
+        @keyframes cardFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+        .instruction-card h1{font-family:'Cinzel',serif;font-size:clamp(2rem,3.8vw,3.2rem);font-weight:900;margin:0 0 18px 0;background:linear-gradient(135deg,#ffffff 20%,#c8d8f0 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 4px 12px rgba(0,0,0,0.5));letter-spacing:2px;}
+        .ornament{color:var(--gold);font-size:0.9rem;letter-spacing:6px;margin-bottom:18px;display:block;filter:drop-shadow(0 0 5px rgba(212,175,55,0.6));}
+        .instruction-card p{font-size:clamp(1.3rem,2.2vw,1.9rem);font-weight:700;margin:0;color:#d4e8ff;text-shadow:0 2px 10px rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;gap:16px;}
+
+        /* ===== QUESTION DISPLAY (real quiz question shown on the card) ===== */
+        .q-media{max-width:100%;max-height:32vh;border-radius:18px;margin-bottom:20px;border:1px solid rgba(212,175,55,0.35);box-shadow:0 12px 30px rgba(0,0,0,0.5);object-fit:contain;}
+        .q-options{display:flex;flex-direction:column;gap:11px;margin-top:24px;}
+        .q-opt{display:flex;align-items:center;gap:15px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);border-radius:16px;padding:11px 20px;font-size:clamp(1rem,1.8vw,1.45rem);font-weight:700;color:#eaf2ff;text-align:right;transition:all 0.5s cubic-bezier(0.25,1,0.5,1);}
+        .q-opt-num{width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Cinzel',serif;font-size:1.2rem;font-weight:900;flex-shrink:0;box-shadow:0 4px 12px rgba(0,0,0,0.35),inset 0 -3px 6px rgba(0,0,0,0.22),inset 0 3px 6px rgba(255,255,255,0.4);}
+        .q-opt-text{flex:1;}
+        .q-opt.correct{background:rgba(46,213,115,0.22);border-color:rgba(46,213,115,0.7);box-shadow:0 0 26px rgba(46,213,115,0.35);}
+        .q-opt.correct .q-opt-text::after{content:' ✓';color:#2ed573;font-weight:900;}
+        .q-progress{position:absolute;top:22px;left:50%;transform:translateX(-50%);z-index:10;background:rgba(0,0,0,0.45);backdrop-filter:blur(20px);border:1px solid rgba(212,175,55,0.25);padding:8px 22px;border-radius:50px;font-size:0.95rem;font-weight:600;letter-spacing:0.5px;}
+        .q-progress b{font-family:'Cinzel',serif;color:var(--gold-light);}
+        .q-type-tag{display:inline-block;font-size:0.8rem;font-weight:700;padding:3px 14px;border-radius:50px;margin-bottom:14px;letter-spacing:1px;background:rgba(212,175,55,0.2);border:1px solid rgba(212,175,55,0.4);color:var(--gold-light);}
+
+        /* BUBBLES */
+        #bubbles-layer{position:absolute;top:0;left:0;width:100%;height:100%;z-index:2;pointer-events:none;overflow:hidden;}
+        .bubble-wrapper{position:absolute;bottom:-180px;transition:left 0.4s cubic-bezier(0.175,0.885,0.32,1.275);width:fit-content;z-index:6;}
+        .user-bubble{min-width:160px;padding:14px 22px 16px;border-radius:24px;display:flex;flex-direction:column;align-items:center;gap:10px;backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,0.35);border-top:1px solid rgba(255,255,255,0.6);pointer-events:auto;transition:filter 0.2s ease,transform 0.2s ease;position:relative;overflow:hidden;}
+        .user-bubble::before{content:'';position:absolute;top:0;left:15%;right:15%;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.7),transparent);}
+        .user-bubble.flash-repel{filter:brightness(1.6) contrast(1.15);transform:scale(1.07);}
+        .user-bubble .phone{font-size:0.95rem;font-weight:800;color:rgba(255,255,255,0.9);text-shadow:0 1px 4px rgba(0,0,0,0.5);letter-spacing:0.5px;display:flex;align-items:center;gap:6px;}
+        .user-bubble .phone i{font-size:0.85rem;opacity:0.8;}
+        .user-bubble .choice-badge{width:58px;height:58px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:2rem;font-family:'Cinzel',serif;font-weight:900;position:relative;box-shadow:0 8px 20px rgba(0,0,0,0.4),inset 0 -4px 8px rgba(0,0,0,0.25),inset 0 4px 8px rgba(255,255,255,0.5);}
+        .user-bubble .choice-badge::after{content:'';position:absolute;inset:-3px;border-radius:50%;border:1.5px solid rgba(255,255,255,0.35);}
+        .badge-1{background:linear-gradient(145deg,#ff6b7a,#c0392b);color:#fff;text-shadow:0 2px 4px rgba(0,0,0,0.4)}
+        .badge-2{background:linear-gradient(145deg,#74b9ff,#1a6fc4);color:#fff;text-shadow:0 2px 4px rgba(0,0,0,0.4)}
+        .badge-3{background:linear-gradient(145deg,#55efc4,#00b894);color:#003d2e}
+        .badge-4{background:linear-gradient(145deg,#ffeaa7,#fdcb6e);color:#5c3a00}
+        .badge-5{background:linear-gradient(145deg,#a29bfe,#6c5ce7);color:#fff;text-shadow:0 2px 4px rgba(0,0,0,0.4)}
+        .badge-6{background:linear-gradient(145deg,#fd79a8,#d63031);color:#fff;text-shadow:0 2px 4px rgba(0,0,0,0.4)}
+        .badge-0{background:linear-gradient(145deg,#dfe6e9,#b2bec3);color:#2d3436}
+
+        /* ENTRY ANIMATIONS */
+        @keyframes floatUp_bottom{0%{transform:scale(0) translateY(0) translateX(0);opacity:0}8%{transform:scale(1.1) translateY(-8vh) translateX(0);opacity:1}12%{transform:scale(1) translateY(-14vh) translateX(0);opacity:1}30%{transform:translateY(-40vh) translateX(-12px)}50%{transform:translateY(-65vh) translateX(14px)}70%{transform:translateY(-90vh) translateX(-8px)}90%{opacity:1}100%{transform:translateY(-130vh) translateX(0);opacity:0}}
+        @keyframes floatUp_bottomLeft{0%{transform:scale(0) translate(-40px,0) rotate(-8deg);opacity:0}8%{transform:scale(1.1) translate(-20px,-8vh) rotate(-4deg);opacity:1}15%{transform:scale(1) translate(0px,-16vh) rotate(0deg);opacity:1}35%{transform:translate(15px,-44vh) rotate(3deg)}55%{transform:translate(-10px,-68vh) rotate(-2deg)}75%{transform:translate(8px,-93vh) rotate(1deg)}90%{opacity:1}100%{transform:translate(0,-132vh) rotate(0deg);opacity:0}}
+        @keyframes floatUp_bottomRight{0%{transform:scale(0) translate(40px,0) rotate(8deg);opacity:0}8%{transform:scale(1.1) translate(20px,-8vh) rotate(4deg);opacity:1}15%{transform:scale(1) translate(0px,-16vh) rotate(0deg);opacity:1}35%{transform:translate(-15px,-44vh) rotate(-3deg)}55%{transform:translate(10px,-68vh) rotate(2deg)}75%{transform:translate(-6px,-93vh) rotate(-1deg)}90%{opacity:1}100%{transform:translate(0,-132vh) rotate(0deg);opacity:0}}
+        @keyframes floatUp_left{0%{transform:scale(0) translate(-80px,-10vh) rotate(-15deg);opacity:0}10%{transform:scale(1.1) translate(-30px,-22vh) rotate(-6deg);opacity:1}18%{transform:scale(1) translate(0px,-30vh) rotate(0deg);opacity:1}38%{transform:translate(12px,-52vh) rotate(4deg)}58%{transform:translate(-8px,-74vh) rotate(-2deg)}78%{transform:translate(5px,-96vh) rotate(1deg)}90%{opacity:1}100%{transform:translate(0,-132vh);opacity:0}}
+        @keyframes floatUp_right{0%{transform:scale(0) translate(80px,-10vh) rotate(15deg);opacity:0}10%{transform:scale(1.1) translate(30px,-22vh) rotate(6deg);opacity:1}18%{transform:scale(1) translate(0px,-30vh) rotate(0deg);opacity:1}38%{transform:translate(-12px,-52vh) rotate(-4deg)}58%{transform:translate(8px,-74vh) rotate(2deg)}78%{transform:translate(-4px,-96vh) rotate(-1deg)}90%{opacity:1}100%{transform:translate(0,-132vh);opacity:0}}
+        @keyframes floatUp_spiral{0%{transform:scale(0) translateY(0) rotate(0deg);opacity:0}5%{transform:scale(0.8) translateY(-4vh) rotate(90deg);opacity:0.6}12%{transform:scale(1.1) translateY(-12vh) rotate(180deg);opacity:1}20%{transform:scale(1) translateY(-22vh) rotate(240deg);opacity:1}35%{transform:translateY(-44vh) rotate(260deg) translateX(-10px)}55%{transform:translateY(-68vh) rotate(270deg) translateX(10px)}75%{transform:translateY(-93vh) rotate(275deg) translateX(-5px)}90%{opacity:1}100%{transform:translateY(-132vh) rotate(280deg);opacity:0}}
+        @keyframes floatUp_pop{0%{transform:scale(0) translateY(0);opacity:0}5%{transform:scale(1.4) translateY(-6vh);opacity:1}10%{transform:scale(0.9) translateY(-14vh);opacity:1}15%{transform:scale(1.05) translateY(-20vh)}30%{transform:scale(1) translateY(-44vh)}55%{transform:translateY(-68vh)}75%{transform:translateY(-93vh)}90%{opacity:1}100%{transform:translateY(-132vh);opacity:0}}
+        @keyframes floatUp_zigzag{0%{transform:scale(0) translateY(0) translateX(0);opacity:0}8%{transform:scale(1.1) translateY(-8vh) translateX(0);opacity:1}20%{transform:translateY(-24vh) translateX(35px)}35%{transform:translateY(-44vh) translateX(-35px)}50%{transform:translateY(-62vh) translateX(30px)}65%{transform:translateY(-80vh) translateX(-25px)}80%{transform:translateY(-98vh) translateX(15px)}90%{opacity:1}100%{transform:translateY(-132vh) translateX(0);opacity:0}}
+        .user-bubble[data-entry="bottom"]{animation:floatUp_bottom 8s ease-in-out forwards;}
+        .user-bubble[data-entry="bottomLeft"]{animation:floatUp_bottomLeft 8s ease-in-out forwards;}
+        .user-bubble[data-entry="bottomRight"]{animation:floatUp_bottomRight 8s ease-in-out forwards;}
+        .user-bubble[data-entry="left"]{animation:floatUp_left 8.5s ease-in-out forwards;}
+        .user-bubble[data-entry="right"]{animation:floatUp_right 8.5s ease-in-out forwards;}
+        .user-bubble[data-entry="spiral"]{animation:floatUp_spiral 9s ease-in-out forwards;}
+        .user-bubble[data-entry="pop"]{animation:floatUp_pop 7.5s ease-out forwards;}
+        .user-bubble[data-entry="zigzag"]{animation:floatUp_zigzag 9s ease-in-out forwards;}
+
+        /* RESULTS OVERLAY */
+        #results-overlay{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;justify-content:center;align-items:center;background:rgba(0,0,0,0.7);backdrop-filter:blur(10px);opacity:0;pointer-events:none;transition:opacity 0.6s ease;}
+        #results-overlay.visible{opacity:1;pointer-events:all;}
+        .results-card{position:relative;background:linear-gradient(145deg,rgba(255,255,255,0.08),rgba(0,0,0,0.6));border:1px solid rgba(212,175,55,0.3);border-top:1px solid rgba(212,175,55,0.6);border-radius:32px;padding:50px 60px;max-width:820px;width:90%;box-shadow:0 40px 80px rgba(0,0,0,0.6),inset 0 1px 0 rgba(255,255,255,0.1);animation:cardFloat 5s ease-in-out infinite;}
+        .results-card::before{content:'';position:absolute;top:0;left:10%;right:10%;height:1px;background:linear-gradient(90deg,transparent,rgba(212,175,55,0.6),transparent);}
+        .results-title{font-family:'Cinzel',serif;font-size:clamp(1.6rem,3vw,2.4rem);font-weight:900;text-align:center;margin-bottom:10px;background:var(--gold-grad);-webkit-background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:2px;}
+        .results-subtitle{text-align:center;font-size:1rem;color:rgba(255,255,255,0.5);margin-bottom:35px;letter-spacing:1px;}
+        .result-row{display:flex;align-items:center;gap:16px;margin-bottom:18px;}
+        .result-num{width:48px;height:48px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-family:'Cinzel',serif;font-size:1.4rem;font-weight:900;box-shadow:0 4px 14px rgba(0,0,0,0.4),inset 0 -3px 6px rgba(0,0,0,0.2),inset 0 3px 6px rgba(255,255,255,0.4);}
+        .result-bar-wrap{flex:1;background:rgba(255,255,255,0.08);border-radius:12px;height:44px;overflow:hidden;position:relative;border:1px solid rgba(255,255,255,0.1);}
+        .result-bar{height:100%;border-radius:12px;width:0%;transition:width 1.2s cubic-bezier(0.25,1,0.5,1);position:relative;overflow:hidden;}
+        .result-bar::after{content:'';position:absolute;top:0;left:-60%;width:40%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.25),transparent);animation:barShimmer 2.5s ease-in-out infinite;}
+        @keyframes barShimmer{0%{left:-60%}100%{left:160%}}
+        .result-count{position:absolute;right:14px;top:50%;transform:translateY(-50%);font-family:'Cinzel',serif;font-size:1.1rem;font-weight:900;color:white;text-shadow:0 1px 4px rgba(0,0,0,0.5);}
+        .result-pct{width:52px;text-align:left;font-family:'Cinzel',serif;font-size:1rem;font-weight:700;color:rgba(255,255,255,0.7);flex-shrink:0;}
+        .hint-enter{text-align:center;margin-top:30px;font-size:0.95rem;color:rgba(255,255,255,0.35);letter-spacing:1px;}
+        .hint-enter span{color:rgba(212,175,55,0.7);}
+
+        /* DETAIL OVERLAY */
+        #detail-overlay{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;justify-content:center;align-items:center;background:rgba(0,0,0,0.82);backdrop-filter:blur(14px);opacity:0;pointer-events:none;transition:opacity 0.4s ease;}
+        #detail-overlay.visible{opacity:1;pointer-events:all;}
+        .detail-card{position:relative;background:linear-gradient(145deg,rgba(255,255,255,0.07),rgba(0,0,0,0.65));border:1px solid rgba(212,175,55,0.3);border-top:1px solid rgba(212,175,55,0.55);border-radius:28px;padding:40px 50px;max-width:700px;width:90%;max-height:75vh;box-shadow:0 40px 80px rgba(0,0,0,0.6);display:flex;flex-direction:column;}
+        .detail-card::before{content:'';position:absolute;top:0;left:10%;right:10%;height:1px;background:linear-gradient(90deg,transparent,rgba(212,175,55,0.6),transparent);}
+        .detail-title{font-family:'Cinzel',serif;font-size:1.6rem;font-weight:900;text-align:center;margin-bottom:24px;background:var(--gold-grad);-webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+        .detail-scroll{overflow-y:auto;flex:1;scrollbar-width:thin;scrollbar-color:rgba(212,175,55,0.4) transparent;}
+        .detail-scroll::-webkit-scrollbar{width:5px;}
+        .detail-scroll::-webkit-scrollbar-thumb{background:rgba(212,175,55,0.4);border-radius:4px;}
+        .detail-scroll.marquee-mode{overflow:hidden;}
+        .detail-scroll.marquee-mode .detail-inner{animation:scrollUp linear infinite;}
+        @keyframes scrollUp{0%{transform:translateY(0)}100%{transform:translateY(-50%)}}
+        .detail-inner{display:flex;flex-direction:column;gap:8px;padding-bottom:10px;}
+        .detail-row{display:flex;align-items:center;gap:14px;background:rgba(255,255,255,0.06);border-radius:12px;padding:10px 16px;border:1px solid rgba(255,255,255,0.08);flex-shrink:0;}
+        .detail-badge{width:36px;height:36px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-family:'Cinzel',serif;font-size:1rem;font-weight:900;box-shadow:0 3px 10px rgba(0,0,0,0.3),inset 0 2px 4px rgba(255,255,255,0.3);}
+        .detail-phone{flex:1;font-size:1.05rem;font-weight:700;color:rgba(255,255,255,0.9);letter-spacing:0.5px;}
+        .detail-hint{text-align:center;margin-top:18px;font-size:0.9rem;color:rgba(255,255,255,0.3);letter-spacing:1px;flex-shrink:0;}
+
+        /* OPERATOR HUD — visible only in operator mode */
+        #operator-hud{
+            position:fixed; bottom:28px; left:50%; transform:translateX(-50%);
+            z-index:200; pointer-events:none;
+            background:rgba(0,0,0,0.7); backdrop-filter:blur(16px);
+            border:1px solid rgba(212,175,55,0.35); border-top:1px solid rgba(212,175,55,0.6);
+            border-radius:20px; padding:14px 32px;
+            display:flex; align-items:center; gap:20px;
+            box-shadow:0 8px 32px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.08);
+            opacity:0; transition:opacity 0.4s ease;
+            white-space:nowrap;
+        }
+        #operator-hud.visible{ opacity:1; }
+        .hud-key{
+            display:inline-flex; align-items:center; justify-content:center;
+            min-width:52px; height:32px; border-radius:8px; padding:0 10px;
+            background:rgba(255,255,255,0.12); border:1px solid rgba(255,255,255,0.25);
+            font-family:'Cinzel',serif; font-size:0.8rem; font-weight:700;
+            color:var(--gold-light); letter-spacing:1px; flex-shrink:0;
+        }
+        .hud-text{ font-size:0.9rem; color:rgba(255,255,255,0.65); }
+        .hud-sep{ width:1px; height:22px; background:rgba(255,255,255,0.15); flex-shrink:0; }
+
+        /* ===== ENHANCEMENT 1: CLEARER REVEAL + BIG PERCENTAGES ===== */
+        .result-row.correct-row .result-bar-wrap{border-color:rgba(46,213,115,0.85)!important;box-shadow:0 0 26px rgba(46,213,115,0.55),inset 0 0 14px rgba(46,213,115,0.25);}
+        .result-row.correct-row .result-num{box-shadow:0 0 0 3px #2ed573,0 0 22px rgba(46,213,115,0.8),0 4px 14px rgba(46,213,115,0.5)!important;animation:correctPulse 1.6s ease-in-out infinite;}
+        @keyframes correctPulse{0%,100%{filter:drop-shadow(0 0 6px rgba(46,213,115,0.6));}50%{filter:drop-shadow(0 0 16px rgba(46,213,115,1));}}
+        .correct-tag{display:inline-flex;align-items:center;gap:7px;margin-right:10px;padding:5px 14px;border-radius:50px;background:rgba(46,213,115,0.18);border:1px solid rgba(46,213,115,0.7);color:#2ed573;font-family:'Assistant',sans-serif;font-size:0.95rem;font-weight:800;letter-spacing:0.5px;text-shadow:0 0 8px rgba(46,213,115,0.5);flex-shrink:0;white-space:nowrap;box-shadow:0 0 16px rgba(46,213,115,0.3);}
+        .correct-tag i{font-size:1.05rem;filter:drop-shadow(0 0 6px rgba(46,213,115,0.8));}
+        .result-pct{width:auto!important;min-width:78px;text-align:left;font-family:'Cinzel',serif;font-size:1.9rem!important;font-weight:900!important;color:#fff!important;flex-shrink:0;text-shadow:0 2px 10px rgba(0,0,0,0.6);}
+        .result-row.correct-row .result-pct{color:#2ed573!important;text-shadow:0 0 14px rgba(46,213,115,0.7);}
+
+        /* ===== CHART RESULTS (Chart.js) — משקף את מסך הפילוחים (poll-screen) ===== */
+        .chart-toggle{display:flex;justify-content:center;gap:10px;margin-bottom:18px;}
+        .chart-btn{padding:8px 20px;border-radius:20px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.08);color:rgba(255,255,255,0.6);font-family:'Cinzel',serif;font-size:0.8rem;cursor:pointer;transition:0.2s;pointer-events:all;}
+        .chart-btn.active{background:rgba(212,175,55,0.25);border-color:rgba(212,175,55,0.5);color:var(--gold-light);}
+        .chart-wrap{position:relative;width:100%;max-height:55vh;display:flex;justify-content:center;align-items:center;}
+        .chart-wrap canvas{max-height:53vh!important;max-width:100%;}
+        #chart-correct-line{text-align:center;margin-top:16px;}
+
+        /* ===== VERTICAL RESULT BARS — עמודות עומדות, כולן באותו רוחב, תווית "תשובה נכונה" מתחת (ליד הפס, לא עליו) ===== */
+        #results-bars.vertical{display:flex;justify-content:center;align-items:flex-end;gap:clamp(12px,2.4vw,30px);height:min(46vh,380px);margin:10px 0 6px;}
+        .v-col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;width:clamp(64px,8vw,104px);}
+        .v-pct{font-family:'Cinzel',serif;font-size:clamp(1.1rem,1.9vw,1.9rem);font-weight:900;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,0.6);margin-bottom:6px;flex-shrink:0;}
+        .v-bar-track{flex:1;width:clamp(46px,5.6vw,72px);display:flex;align-items:flex-end;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12);border-radius:16px;overflow:hidden;position:relative;box-shadow:inset 0 2px 10px rgba(0,0,0,0.3);}
+        .v-bar{width:100%;height:0%;border-radius:16px 16px 6px 6px;transition:height 1.1s cubic-bezier(0.25,1,0.5,1);position:relative;overflow:hidden;}
+        .v-bar::after{content:'';position:absolute;top:-60%;left:0;width:100%;height:40%;background:linear-gradient(180deg,transparent,rgba(255,255,255,0.28),transparent);animation:vBarShine 2.6s ease-in-out infinite;}
+        @keyframes vBarShine{0%{top:-60%}100%{top:160%}}
+        .v-count{font-family:'Cinzel',serif;font-size:clamp(0.95rem,1.5vw,1.35rem);font-weight:900;color:rgba(255,255,255,0.85);margin-top:8px;flex-shrink:0;}
+        .v-num{width:clamp(38px,4.4vw,52px);height:clamp(38px,4.4vw,52px);border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Cinzel',serif;font-size:clamp(1.1rem,1.7vw,1.5rem);font-weight:900;margin-top:8px;flex-shrink:0;box-shadow:0 4px 14px rgba(0,0,0,0.4),inset 0 -3px 6px rgba(0,0,0,0.2),inset 0 3px 6px rgba(255,255,255,0.4);}
+        .v-correct-label{margin-top:9px;height:26px;display:flex;align-items:center;gap:6px;padding:0 12px;border-radius:50px;font-size:0.82rem;font-weight:800;letter-spacing:0.3px;white-space:nowrap;flex-shrink:0;background:rgba(46,213,115,0.16);border:1px solid rgba(46,213,115,0.7);color:#2ed573;text-shadow:0 0 8px rgba(46,213,115,0.5);box-shadow:0 0 14px rgba(46,213,115,0.3);}
+        .v-correct-label.spacer{background:none;border:none;box-shadow:none;color:transparent;}
+        .v-col.correct-col .v-bar-track{border-color:rgba(46,213,115,0.85);box-shadow:0 0 26px rgba(46,213,115,0.5),inset 0 0 14px rgba(46,213,115,0.25);}
+        .v-col.correct-col .v-num{box-shadow:0 0 0 3px #2ed573,0 0 22px rgba(46,213,115,0.8)!important;animation:correctPulse 1.6s ease-in-out infinite;}
+        .v-col.correct-col .v-pct{color:#2ed573;text-shadow:0 0 14px rgba(46,213,115,0.7);}
+
+        /* ===== TOP-5 FASTEST (fixed small list, top-center, during live answering) ===== */
+        #fast5{position:fixed;top:78px;left:50%;transform:translateX(-50%);z-index:65;display:none;flex-direction:column;gap:6px;
+            background:rgba(0,0,0,0.5);backdrop-filter:blur(16px);border:1px solid rgba(212,175,55,0.35);border-top:1px solid rgba(212,175,55,0.6);
+            border-radius:16px;padding:9px 14px;min-width:236px;box-shadow:0 8px 28px rgba(0,0,0,0.45);}
+        #fast5.visible{display:flex;animation:f5In 0.4s ease;}
+        @keyframes f5In{from{opacity:0;transform:translate(-50%,-10px);}to{opacity:1;transform:translate(-50%,0);}}
+        #fast5 .f5-title{font-family:'Cinzel',serif;font-size:0.78rem;font-weight:900;color:var(--gold-light);text-align:center;letter-spacing:1px;margin-bottom:2px;display:flex;align-items:center;justify-content:center;gap:6px;filter:drop-shadow(0 0 6px rgba(212,175,55,0.6));}
+        .f5-row{display:flex;align-items:center;gap:9px;font-size:0.92rem;font-weight:700;color:#eaf2ff;}
+        .f5-rank{width:20px;height:20px;border-radius:50%;background:var(--gold-grad);color:#3a2600;font-family:'Cinzel',serif;font-weight:900;font-size:0.72rem;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 2px 6px rgba(212,175,55,0.4);}
+        .f5-name{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:160px;text-shadow:0 1px 3px rgba(0,0,0,0.5);}
+        .f5-choice{width:23px;height:23px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Cinzel',serif;font-weight:900;font-size:0.85rem;flex-shrink:0;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,0.4);}
+
+        /* ===== ENHANCEMENT 2: VOTER TICKER (top) ===== */
+        #voter-ticker{position:fixed;top:0;left:0;width:100%;z-index:70;overflow:hidden;
+            background:linear-gradient(90deg,rgba(0,0,0,0.72),rgba(0,0,0,0.55),rgba(0,0,0,0.72));
+            backdrop-filter:blur(14px);border-bottom:1px solid rgba(212,175,55,0.4);
+            box-shadow:0 6px 24px rgba(0,0,0,0.45);padding:9px 0;display:none;
+            -webkit-mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent);
+            mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent);}
+        #voter-ticker.visible{display:block;}
+        #voter-ticker-track{display:inline-flex;align-items:center;gap:14px;white-space:nowrap;
+            will-change:transform;animation:tickerScroll linear infinite;padding-left:14px;}
+        @keyframes tickerScroll{0%{transform:translateX(0);}100%{transform:translateX(-50%);}}
+        .ticker-chip{display:inline-flex;align-items:center;gap:9px;padding:6px 16px;border-radius:50px;
+            font-size:1rem;font-weight:800;letter-spacing:0.3px;flex-shrink:0;
+            border:1px solid rgba(255,255,255,0.4);box-shadow:0 4px 12px rgba(0,0,0,0.35),inset 0 1px 0 rgba(255,255,255,0.35);}
+        .ticker-chip .tk-phone{color:#fff;text-shadow:0 1px 4px rgba(0,0,0,0.5);}
+        .ticker-chip .tk-arrow{opacity:0.85;font-size:0.85rem;}
+        .ticker-chip .tk-choice{font-family:'Cinzel',serif;font-weight:900;font-size:1.15rem;
+            width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;
+            background:rgba(255,255,255,0.9);box-shadow:inset 0 -2px 4px rgba(0,0,0,0.2);}
+
+        /* ===== ENHANCEMENT 3: LIVE TEMPORARY SCORE OVERLAY ===== */
+        #livescore-overlay{position:fixed;inset:0;z-index:80;display:none;flex-direction:column;
+            justify-content:flex-start;align-items:center;background:rgba(0,0,0,0.85);backdrop-filter:blur(14px);
+            opacity:0;transition:opacity 0.45s ease;overflow:hidden;}
+        #livescore-overlay.visible{display:flex;opacity:1;}
+        .livescore-title{font-family:'Cinzel',serif;font-size:clamp(1.7rem,3.2vw,2.6rem);font-weight:900;
+            text-align:center;margin:26px 0 6px;background:var(--gold-grad);-webkit-background-clip:text;
+            -webkit-text-fill-color:transparent;letter-spacing:2px;filter:drop-shadow(0 4px 12px rgba(0,0,0,0.5));flex-shrink:0;}
+        .livescore-sub{text-align:center;font-size:1rem;color:rgba(255,255,255,0.45);letter-spacing:1px;margin-bottom:14px;flex-shrink:0;}
+        #livescore-viewport{flex:1;width:min(760px,92%);overflow:hidden;position:relative;
+            -webkit-mask-image:linear-gradient(180deg,transparent,#000 8%,#000 90%,transparent);
+            mask-image:linear-gradient(180deg,transparent,#000 8%,#000 90%,transparent);}
+        #livescore-track{display:flex;flex-direction:column;gap:11px;padding:20px 0;will-change:transform;}
+        #livescore-viewport.scrolling #livescore-track{animation:creditsScroll linear infinite;}
+        @keyframes creditsScroll{0%{transform:translateY(0);}100%{transform:translateY(-50%);}}
+        .ls-row{display:flex;align-items:center;gap:16px;background:linear-gradient(145deg,rgba(255,255,255,0.08),rgba(0,0,0,0.35));
+            border:1px solid rgba(212,175,55,0.22);border-top:1px solid rgba(212,175,55,0.4);border-radius:16px;
+            padding:12px 22px;flex-shrink:0;box-shadow:0 6px 18px rgba(0,0,0,0.3);}
+        .ls-row.top1{border-color:rgba(212,175,55,0.7);box-shadow:0 0 24px rgba(212,175,55,0.4);}
+        .ls-rank{width:52px;height:52px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;
+            font-family:'Cinzel',serif;font-size:1.4rem;font-weight:900;background:rgba(255,255,255,0.1);
+            border:1px solid rgba(255,255,255,0.2);color:#fff;box-shadow:inset 0 2px 6px rgba(255,255,255,0.15);}
+        .ls-row.top1 .ls-rank,.ls-row.top2 .ls-rank,.ls-row.top3 .ls-rank{background:var(--gold-grad);color:#3a2600;
+            box-shadow:0 4px 14px rgba(212,175,55,0.5),inset 0 2px 6px rgba(255,255,255,0.4);}
+        .ls-phone{flex:1;font-size:1.3rem;font-weight:800;color:#eaf2ff;letter-spacing:0.5px;text-shadow:0 1px 4px rgba(0,0,0,0.5);}
+        .ls-correct{font-size:1rem;font-weight:700;color:rgba(46,213,115,0.9);white-space:nowrap;flex-shrink:0;display:flex;align-items:center;gap:6px;}
+        .ls-score{font-family:'Cinzel',serif;font-size:1.7rem;font-weight:900;background:var(--gold-grad);
+            -webkit-background-clip:text;-webkit-text-fill-color:transparent;min-width:74px;text-align:left;flex-shrink:0;}
+        .livescore-hint{text-align:center;font-size:0.95rem;color:rgba(255,255,255,0.35);letter-spacing:1px;margin:14px 0 22px;flex-shrink:0;}
+        .livescore-hint span{color:rgba(212,175,55,0.7);}
+
+        /* hide ONLY operator-specific UI in projection mode */
+        body.projection-mode #operator-hud,
+        body.projection-mode #hint-enter-el,
+        body.projection-mode .results-subtitle,
+        body.projection-mode .chart-toggle,
+        body.projection-mode .hint-enter,
+        body.projection-mode .livescore-hint,
+        body.projection-mode #q-progress,
+        /* מעבר בין פילוחים בפילוח הצולב — רק במסך הניהול; ההקרנה מציגה בלבד (מסונכרנת מהשידור) */
+        body.projection-mode #ct-filter-btns,
+        body.projection-mode .crosstab-close,
+        body.projection-mode .detail-hint { display: none !important; }
+
+        /* כפתור מסך מלא — רק בחלון התצוגה */
+        #fs-btn{position:fixed;bottom:16px;left:16px;z-index:500;width:46px;height:46px;border-radius:12px;border:1px solid rgba(255,255,255,0.3);background:rgba(0,0,0,0.4);color:#fff;font-size:1.3rem;cursor:pointer;backdrop-filter:blur(8px);opacity:0.45;transition:opacity 0.2s;}
+        #fs-btn:hover{opacity:1;}
+        body:not(.projection-mode) #fs-btn{display:none;}
+        /* פקד עוצמת מוזיקה — רק בחלון המפעיל (הפינה שבה כפתור מסך-מלא מוסתר במפעיל) */
+        #op-vol{position:fixed;bottom:16px;left:16px;z-index:510;display:none;align-items:center;gap:9px;height:42px;padding:0 13px;border-radius:12px;border:1px solid rgba(255,255,255,0.25);background:rgba(0,0,0,0.5);backdrop-filter:blur(8px);opacity:0.55;transition:opacity 0.2s;}
+        #op-vol:hover{opacity:1;}
+        body:not(.projection-mode) #op-vol{display:flex;}
+        #op-vol button{background:none;border:0;color:#fff;font-size:1.2rem;cursor:pointer;line-height:1;padding:0;}
+        #op-vol input{width:100px;height:4px;cursor:pointer;accent-color:#ffd966;}
+        /* שכבת וידאו מלא-מסך (שאלת וידאו — מתנגן קודם על כל החלון; z גבוה מ-HUD כדי לכסות הכל) */
+        #video-intro{position:fixed;inset:0;z-index:250;background:#000;display:none;align-items:center;justify-content:center;}
+        #video-intro.visible{display:flex;}
+        #video-intro video{width:100%;height:100%;object-fit:contain;background:#000;}
+        /* "הסרטון מתנגן בחלון התצוגה" — מוצג למפעיל עד שהשיקוף מתחבר */
+        #vop-note{display:none;position:absolute;inset:0;align-items:center;justify-content:center;
+            color:rgba(255,255,255,0.6);font-size:1.2rem;pointer-events:none;}
+        body:not(.projection-mode) #video-intro.visible #vop-note.show{display:flex;}
+        /* "הקש להפעלת קול" — מוצג בהקרנה אם הדפדפן חסם ניגון עם קול */
+        #proj-sound-cta{display:none;position:absolute;top:18px;inset-inline-end:18px;z-index:3;
+            padding:10px 20px;border-radius:999px;border:1px solid rgba(255,255,255,0.4);
+            background:rgba(0,0,0,0.55);color:#fff;font-size:1rem;cursor:pointer;font-family:inherit;}
+        #video-intro.visible #proj-sound-cta.show{display:block;}
+        /* פס הבקרה של המפעיל בשאלת וידאו */
+        #video-op-panel{display:none;position:fixed;bottom:72px;left:50%;transform:translateX(-50%);z-index:260;
+            background:rgba(0,0,0,0.65);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.25);
+            border-radius:50px;padding:10px 20px;align-items:center;gap:14px;width:min(560px,86vw);}
+        body:not(.projection-mode) #video-intro.visible ~ #video-op-panel{display:flex;}
+        #video-op-panel button{width:42px;height:42px;border-radius:50%;border:none;flex-shrink:0;
+            background:rgba(255,255,255,0.18);color:#fff;font-size:1.15rem;cursor:pointer;}
+        #video-op-panel button:hover{background:rgba(255,255,255,0.35);}
+        #video-op-panel input[type=range]{flex:1;accent-color:#d4af37;cursor:pointer;}
+        #vop-time{font-size:0.85rem;color:rgba(255,255,255,0.75);min-width:92px;text-align:center;direction:ltr;flex-shrink:0;}
+        #video-skip-hint{position:fixed;top:16px;right:16px;z-index:251;display:none;background:rgba(0,0,0,0.55);color:#fff;
+            font-family:'Assistant',sans-serif;font-size:0.9rem;font-weight:700;padding:8px 14px;border-radius:10px;
+            border:1px solid rgba(255,255,255,0.25);backdrop-filter:blur(6px);pointer-events:none;}
+        body:not(.projection-mode) #video-intro.visible ~ #video-skip-hint{display:block;}
+
+        /* ===== PER-QUESTION COUNTDOWN (מוצג בשני החלונות, בכל שאלה) ===== */
+        /* ממוקם במרכז אופקית, מתחת לכרטיס השאלה והתשובות */
+        #q-countdown{position:fixed;bottom:96px;left:50%;transform:translateX(-50%);z-index:66;display:none;align-items:center;gap:12px;
+            background:rgba(0,0,0,0.5);backdrop-filter:blur(16px);border:1px solid rgba(212,175,55,0.4);
+            border-top:1px solid rgba(212,175,55,0.65);border-radius:50px;padding:9px 20px 9px 14px;
+            box-shadow:0 8px 28px rgba(0,0,0,0.45);}
+        #q-countdown.visible{display:flex;}
+        #q-countdown .cd-ring{position:relative;width:46px;height:46px;flex-shrink:0;}
+        #q-countdown .cd-ring svg{transform:rotate(-90deg);width:46px;height:46px;}
+        #q-countdown .cd-ring .cd-track{fill:none;stroke:rgba(255,255,255,0.12);stroke-width:5;}
+        #q-countdown .cd-ring .cd-prog{fill:none;stroke:var(--gold-light);stroke-width:5;stroke-linecap:round;
+            transition:stroke-dashoffset 1s linear,stroke 0.4s ease;filter:drop-shadow(0 0 5px rgba(212,175,55,0.7));}
+        #q-countdown .cd-num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+            font-family:'Cinzel',serif;font-size:1.25rem;font-weight:900;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,0.6);}
+        #q-countdown .cd-label{font-size:0.9rem;font-weight:700;color:rgba(255,255,255,0.7);letter-spacing:0.5px;white-space:nowrap;}
+        #q-countdown.urgent .cd-prog{stroke:#ff4757;filter:drop-shadow(0 0 7px rgba(255,71,87,0.9));}
+        #q-countdown.urgent .cd-num{color:#ff6b81;animation:cdPulse 0.7s ease-in-out infinite;}
+        @keyframes cdPulse{0%,100%{transform:scale(1);}50%{transform:scale(1.16);}}
+
+        /* ===== CROSS-TAB OVERLAY (פילוח צולב) — משקף את poll-screen, מותאם לחידון מול הפילוחים ===== */
+        #crosstab-overlay{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;background:rgba(0,0,0,0.92);backdrop-filter:blur(16px);opacity:0;pointer-events:none;transition:opacity 0.4s ease;padding:70px 34px 34px;overflow-y:auto;}
+        #crosstab-overlay.visible{opacity:1;pointer-events:all;}
+        .crosstab-close{position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:91;}
+        .crosstab-close .close-btn{padding:8px 24px;border-radius:20px;border:1px solid rgba(255,100,100,0.4);background:rgba(255,50,50,0.15);color:rgba(255,180,180,0.85);font-family:'Cinzel',serif;font-size:0.85rem;cursor:pointer;pointer-events:all;}
+        .crosstab-header{text-align:center;margin-bottom:24px;}
+        .crosstab-title{font-family:'Cinzel',serif;font-size:1.6rem;font-weight:900;background:var(--gold-grad);-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:6px;}
+        .crosstab-sub{font-size:1rem;color:rgba(255,255,255,0.5);}
+        .crosstab-filter-btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:28px;}
+        .filter-btn{padding:8px 18px;border-radius:20px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.07);color:rgba(255,255,255,0.65);font-family:'Cinzel',serif;font-size:0.85rem;cursor:pointer;transition:0.2s;pointer-events:all;}
+        .filter-btn:hover,.filter-btn.active{background:rgba(212,175,55,0.25);border-color:rgba(212,175,55,0.5);color:var(--gold-light);}
+        .crosstab-charts{display:flex;flex-wrap:wrap;gap:20px;justify-content:center;align-items:flex-start;}
+        .crosstab-pie-wrap{background:linear-gradient(145deg,rgba(255,255,255,0.07),rgba(0,0,0,0.5));border:1px solid rgba(212,175,55,0.2);border-radius:20px;padding:24px;min-width:250px;max-width:320px;flex:1;text-align:center;}
+        .crosstab-pie-label{font-family:'Cinzel',serif;font-size:0.95rem;font-weight:700;color:var(--gold-light);margin-bottom:12px;letter-spacing:1px;}
+        .crosstab-pie-count{font-size:0.82rem;color:rgba(255,255,255,0.4);margin-bottom:10px;}
+        .crosstab-pie-legend{margin-top:14px;display:flex;flex-direction:column;gap:6px;text-align:right;}
+        .ct-legend-row{display:flex;align-items:center;gap:8px;font-size:0.85rem;font-weight:700;color:rgba(255,255,255,0.85);}
+        .ct-legend-dot{width:12px;height:12px;border-radius:50%;flex-shrink:0;box-shadow:0 1px 4px rgba(0,0,0,0.4);}
+        .ct-legend-txt{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+        .ct-legend-pct{font-family:'Cinzel',serif;font-weight:900;letter-spacing:0.5px;}
+        .ct-legend-cnt{font-size:0.74rem;color:rgba(255,255,255,0.45);}
+    </style>
+    <link rel="stylesheet" href="assets/klik-font.css">
+    <link rel="stylesheet" href="assets/klik.css">
+    <script src="assets/tunnel.js"></script>
+    <script src="assets/thanks.js"></script>
+    <script src="assets/klik.js"></script>
+    <script src="assets/klik-run.js"></script>
+</head>
+<body>
+
+    <div id="arrival-cover"></div>
+
+    <div id="bubbles-container"></div>
+    <button id="fs-btn" onclick="toggleFS()" title="מסך מלא">⛶</button>
+    <script>
+        /* כפתור מסך-מלא: נעלם לצמיתות אחרי הכניסה הראשונה (גם ביציאה ב-Esc), ומוסתר תמיד בתוך מעטפת ההקרנה
+           (projection.html) — שם המעטפת מנהלת את המסך-המלא עם כפתור משלה. */
+        (function(){
+            var fsBtn = document.getElementById('fs-btn');
+            if (window.self !== window.top && fsBtn) fsBtn.style.display = 'none';
+            function isFS(){ return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+            var fsEntered = false;
+            function hideForever(){ fsEntered = true; if (fsBtn) fsBtn.style.display = 'none'; }
+            window.toggleFS = function(){
+                if (isFS()) { hideForever(); return; }
+                if (fsBtn) fsBtn.style.display = 'none';   // הסתרה אופטימית — מוחזר אם הבקשה נכשלת
+                try {
+                    var p = document.documentElement.requestFullscreen();
+                    if (p && p.then) { p.then(hideForever); if (p.catch) p.catch(function(){ if (!fsEntered && fsBtn) fsBtn.style.display = ''; }); }
+                    else hideForever();
+                } catch(e){ if (!fsEntered && fsBtn) fsBtn.style.display = ''; }
+            };
+            ['fullscreenchange','webkitfullscreenchange'].forEach(function(ev){
+                document.addEventListener(ev, function(){ if (isFS()) hideForever(); });
+            });
+        })();
+    </script>
+    <div id="op-vol" title="עוצמת המוזיקה">
+        <button id="op-vol-btn" onclick="toggleGameMute()" aria-label="השתקה">🔊</button>
+        <input id="op-vol-range" type="range" min="0" max="100" step="1" oninput="onGameVol(this.value)">
+    </div>
+
+    <canvas id="particles"></canvas>
+
+    <!-- שכבת וידאו מלא-מסך: ההקרנה מנגנת את הקובץ המקורי (עם קול); המפעיל רואה שיקוף + פס בקרה -->
+    <div id="video-intro">
+        <video id="video-intro-el" playsinline preload="auto"></video>
+        <div id="vop-note">🎬 הסרטון מתנגן בחלון התצוגה</div>
+        <button id="proj-sound-cta" onclick="projEnableSound()">🔊 הקש להפעלת קול</button>
+    </div>
+    <div id="video-op-panel">
+        <button id="vop-toggle" onclick="vopToggle()" title="עצור / המשך">⏸</button>
+        <input type="range" id="vop-seek" min="0" max="1000" value="0" title="דילוג בסרטון">
+        <span id="vop-time">0:00 / 0:00</span>
+    </div>
+    <div id="video-skip-hint">Enter — דילוג לשאלה</div>
+
+    <div id="top-header">
+        <div class="header-badge">
+            <i class="fas fa-gamepad"></i>
+            <span>משחק:</span>
+            <span class="game-title-text" id="game-name-label">________</span>
+        </div>
+        <div class="left-info-group">
+            <div class="header-badge badge-cyan">
+                <i class="fas fa-phone-alt"></i>
+                <span>073-351-5989</span>
+            </div>
+            <div class="header-badge badge-gold">
+                <i class="fas fa-hashtag"></i>
+                <span id="game-number-label">00000</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="bubbles-layer"></div>
+
+    <!-- TOP-5 FASTEST — shown in BOTH windows during the live answering phase -->
+    <div id="fast5">
+        <div class="f5-title"><i class="fas fa-bolt"></i> הכי מהירים</div>
+        <div id="fast5-rows"></div>
+    </div>
+
+    <div class="q-progress" id="q-progress" style="display:none"></div>
+
+    <!-- PER-QUESTION COUNTDOWN — shown in BOTH windows during the live answering phase -->
+    <div id="q-countdown">
+        <div class="cd-ring">
+            <svg viewBox="0 0 46 46">
+                <circle class="cd-track" cx="23" cy="23" r="20"></circle>
+                <circle class="cd-prog"  cx="23" cy="23" r="20" id="cd-prog-circle"></circle>
+            </svg>
+            <div class="cd-num" id="cd-num">0</div>
+        </div>
+        <div class="cd-label">שניות שנותרו</div>
+    </div>
+
+    <div class="main-container">
+        <div class="instruction-card" id="instruction-card">
+            <span class="ornament">✦ ✦ ✦</span>
+            <h1>טוען שאלה…</h1>
+            <p>אנא המתינו</p>
+        </div>
+    </div>
+
+    <!-- RESULTS OVERLAY — shown in BOTH windows -->
+    <div id="results-overlay">
+        <div class="results-card">
+            <div class="results-title">תוצאות הצבעה</div>
+            <div class="results-subtitle" id="results-subtitle-text">טוען...</div>
+            <div class="chart-toggle">
+                <button class="chart-btn active" id="btn-pie" onclick="switchChart('pie')">🥧 עוגה</button>
+                <button class="chart-btn" id="btn-pie-full" onclick="switchChart('pie-full')">⭕ עוגה מלאה</button>
+                <button class="chart-btn" id="btn-bar" onclick="switchChart('bar')">📊 פסים</button>
+                <button class="chart-btn" id="btn-bar-h" onclick="switchChart('bar-h')">📈 עמודות אנכי</button>
+            </div>
+            <div class="chart-wrap"><canvas id="results-chart"></canvas></div>
+            <div id="chart-correct-line" style="display:none;"></div>
+            <div class="hint-enter" id="hint-enter-el" style="display:none">↵ <span>Enter</span> — המשך &nbsp;|&nbsp; <span>1</span> — רשימת מצביעים</div>
+        </div>
+    </div>
+
+    <!-- DETAIL LIST OVERLAY — shown only in operator window -->
+    <div id="detail-overlay">
+        <div class="detail-card">
+            <div class="detail-title">רשימת מצביעים מלאה</div>
+            <div class="detail-scroll" id="detail-scroll">
+                <div class="detail-inner" id="detail-inner"></div>
+            </div>
+            <div class="detail-hint">
+                <span class="hud-key" style="display:inline-flex;">1</span>
+                &nbsp; חזרה לתוצאות
+            </div>
+        </div>
+    </div>
+
+    <!-- VOTER TICKER — top bar, shown in BOTH windows during results -->
+    <div id="voter-ticker">
+        <div id="voter-ticker-track"></div>
+    </div>
+
+    <!-- LIVE TEMPORARY SCORE OVERLAY — shown in BOTH windows (toggle key '2') -->
+    <div id="livescore-overlay">
+        <div class="livescore-title">דירוג ביניים חי</div>
+        <div class="livescore-sub" id="livescore-sub">טוען...</div>
+        <div id="livescore-viewport">
+            <div id="livescore-track"></div>
+        </div>
+        <div class="livescore-hint">
+            <span class="hud-key" style="display:inline-flex;">2</span> — סגירה &nbsp;|&nbsp; <span>ESC</span> — סגירה
+        </div>
+    </div>
+
+    <!-- CROSS-TAB OVERLAY (פילוח צולב) — shown in BOTH windows (toggle key '0' during results) -->
+    <div id="crosstab-overlay">
+        <div class="crosstab-close"><button class="close-btn" onclick="closeCrosstab()">✕ סגור פילוח צולב</button></div>
+        <div class="crosstab-header">
+            <div class="crosstab-title" id="ct-title">פילוח צולב</div>
+            <div class="crosstab-sub" id="ct-sub"></div>
+        </div>
+        <div class="crosstab-filter-btns" id="ct-filter-btns"></div>
+        <div class="crosstab-charts" id="ct-charts"></div>
+    </div>
+
+    <!-- OPERATOR HUD — bottom bar, operator only -->
+    <div id="operator-hud">
+        <div class="hud-key">Enter</div>
+        <div class="hud-text" id="hud-text">הצג תוצאות</div>
+    </div>
+
+    <script>
+        /* ===== MODE DETECTION ===== */
+        // projection window is opened with ?mode=projection
+        const urlParams = new URLSearchParams(window.location.search);
+        const IS_PROJECTION = urlParams.get('mode') === 'projection' || location.hash === '#projection';
+        const IS_OPERATOR   = !IS_PROJECTION;
+
+        if (IS_PROJECTION) document.body.classList.add('projection-mode');
+
+        /* ===== DECORATIVE BACKGROUND BUBBLES (site-wide look) ===== */
+        function createBubbles() {
+            const container = document.getElementById('bubbles-container');
+            if (!container) return;
+            for(let i=0; i<26; i++){
+                const b = document.createElement('div');
+                b.className = 'bubble';
+                b.style.left = Math.random()*100 + '%';
+                const sz = Math.random()*70 + 18;
+                b.style.width = b.style.height = sz + 'px';
+                b.style.animationDuration = Math.random()*12 + 9 + 's';
+                b.style.animationDelay = (-Math.random()*15) + 's';   // מפוזרות כבר בהתחלה, לא כולן מלמטה
+                b.style.background = 'rgba(255,255,255,' + (Math.random()*0.08 + 0.05).toFixed(3) + ')';
+                container.appendChild(b);
+            }
+        }
+
+        /* ===== ENTRY STYLES ===== */
+        const ENTRY_STYLES=['bottom','bottomLeft','bottomRight','left','right','spiral','pop','zigzag'];
+        let entryIndex=0;
+        function nextEntry(){return ENTRY_STYLES[entryIndex++%ENTRY_STYLES.length];}
+
+        /* ===== SUPABASE ===== */
+        const SUPABASE_URL      = 'https://lpvmlngykdjxtmtngxes.supabase.co';
+        const SUPABASE_ANON_KEY = 'sb_publishable_a6LtvIii9oUxELsUWqk_gw_LjWRhcwL';
+        const supabaseClient    = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        // חלון ההקרנה הוא חלון נפרד עם sessionStorage משלו (ריק) — נופלים חזרה ל-localStorage המשותף
+        const gameName       = sessionStorage.getItem('current_game_name') || localStorage.getItem('current_game_name') || "משחק כללי";
+        const gameNum        = sessionStorage.getItem('current_game_number') || localStorage.getItem('current_game_number');
+        const numericGameNum = gameNum ? parseInt(gameNum) : null;
+
+        document.getElementById('game-name-label').innerText  = '"' + gameName + '"';
+        document.getElementById('game-number-label').innerText = gameNum || "מפתח חסר";
+
+        /* בריחת HTML — שמות מגיעים מקובץ CSV/אקסל שהעלה המפעיל, ומוזרקים ל-innerHTML במסך המוקרן.
+           בלי בריחה, שם כמו <img onerror=...> היה מריץ קוד. כל תצוגת שם עוברת דרך esc(). */
+        function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+        /* ===== NAMES (טלפון → שם תצוגה) — נטען מ-localStorage שהעלו ב-create-game ===== */
+        let NAMES = {};
+        try { NAMES = JSON.parse(localStorage.getItem('names:' + gameName) || '{}') || {}; } catch(e){ NAMES = {}; }
+        // מחזיר שם (בּוֹרַח) אם קיים ברשימה, אחרת מספר הטלפון (עם 0 מוביל). מנרמל קידומת מדינה 972.
+        function nameFor(phone){
+            if(phone == null || phone === '') return 'חסוי';
+            let digits = String(phone).replace(/\D/g,'');
+            if(!digits) return 'חסוי';
+            digits = digits.replace(/^972/, '');
+            const withZero = digits.startsWith('0') ? digits : '0'+digits;
+            const noZero   = withZero.replace(/^0/,'');
+            return esc(NAMES[digits] || NAMES[withZero] || NAMES[noZero] || withZero);
+        }
+
+        /* ===== TENSION MUSIC (WebAudio) — מוזיקה דרמטית שמתחזקת עד סוף הזמן ואז נחתמת ===== */
+        const TensionMusic = (function(){
+            let ctx=null, master=null, drone=[], droneGain=null, filter=null, pulseTimer=null, endTimer=null, fadeTimer=null, playing=false, muted=false, gen=0, vol=1;
+            // עוצמת המאסטר בפועל: 0 בהשתקה, אחרת 0.85 מוכפל בעוצמה החיצונית (סליידר ההקרנה)
+            function targetGain(){ return muted ? 0 : 0.85 * vol; }
+            function ensureCtx(){
+                if(!ctx){ try{ ctx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ return false; }
+                    master=ctx.createGain(); master.gain.value = targetGain(); master.connect(ctx.destination); }
+                if(ctx.state==='suspended'){ try{ ctx.resume(); }catch(e){} }
+                return !!ctx;
+            }
+            function pulse(frac){
+                if(!ctx) return;
+                const t=ctx.currentTime, o=ctx.createOscillator(), g=ctx.createGain();
+                o.type='sine';
+                o.frequency.setValueAtTime(150,t); o.frequency.exponentialRampToValueAtTime(55,t+0.16);
+                g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.35+0.55*frac,t+0.012); g.gain.exponentialRampToValueAtTime(0.0001,t+0.24);
+                o.connect(g); g.connect(master); o.start(t); o.stop(t+0.26);
+            }
+            function start(durationSec){
+                if(!ensureCtx()) return;
+                stop(true);
+                playing=true;
+                const myGen=++gen;
+                const dur=Math.max(5, durationSec||30), t0=ctx.currentTime;
+                filter=ctx.createBiquadFilter(); filter.type='lowpass';
+                filter.frequency.setValueAtTime(300,t0); filter.frequency.linearRampToValueAtTime(1900,t0+dur); filter.Q.value=7;
+                droneGain=ctx.createGain(); droneGain.gain.setValueAtTime(0.0001,t0);
+                droneGain.gain.linearRampToValueAtTime(0.10,t0+2); droneGain.gain.linearRampToValueAtTime(0.26,t0+dur);
+                filter.connect(droneGain); droneGain.connect(master);
+                drone=[];
+                [55,55.5,110].forEach((f,i)=>{ const o=ctx.createOscillator(); o.type=(i<2?'sawtooth':'sine');
+                    o.frequency.setValueAtTime(f,t0); o.frequency.linearRampToValueAtTime(f*1.16,t0+dur);
+                    o.connect(filter); o.start(t0); drone.push(o); });
+                (function schedulePulse(){
+                    if(!playing || myGen!==gen) return;   // דור ישן — לא ממשיכים לפעום
+                    const frac=Math.min(1,(ctx.currentTime-t0)/dur);
+                    pulse(frac);
+                    const interval=0.92 - frac*0.64;   // מ~0.92ש ל~0.28ש (הלב מואץ)
+                    pulseTimer=setTimeout(schedulePulse, Math.max(150, interval*1000));
+                })();
+                endTimer=setTimeout(()=>{ if(myGen===gen) resolveEnd(); }, dur*1000);
+            }
+            function resolveEnd(){
+                if(!ctx||!playing) return;
+                const t=ctx.currentTime;
+                pulse(1);   // חבטה חותמת
+                if(droneGain){ try{ droneGain.gain.cancelScheduledValues(t); droneGain.gain.setValueAtTime(droneGain.gain.value,t); droneGain.gain.linearRampToValueAtTime(0.0001,t+0.7); }catch(e){} }
+                fadeTimer=setTimeout(()=>stop(), 850);
+            }
+            function stop(silent){
+                playing=false;
+                if(pulseTimer){ clearTimeout(pulseTimer); pulseTimer=null; }
+                if(endTimer){ clearTimeout(endTimer); endTimer=null; }
+                if(fadeTimer){ clearTimeout(fadeTimer); fadeTimer=null; }
+                // מנתקים ומשחררים את גרף הצמתים הישן כדי שלא ידלוף צומת לכל שאלה
+                const oldFilter=filter, oldDroneGain=droneGain, oldDrone=drone;
+                filter=null; droneGain=null; drone=[];
+                if(ctx && oldDroneGain && !silent){ try{ const t=ctx.currentTime; oldDroneGain.gain.cancelScheduledValues(t); oldDroneGain.gain.setValueAtTime(oldDroneGain.gain.value,t); oldDroneGain.gain.linearRampToValueAtTime(0.0001,t+0.2); }catch(e){} }
+                oldDrone.forEach(o=>{ try{ o.stop(ctx?ctx.currentTime+0.25:0); }catch(e){} });
+                setTimeout(()=>{ try{ if(oldFilter) oldFilter.disconnect(); }catch(e){} try{ if(oldDroneGain) oldDroneGain.disconnect(); }catch(e){} }, 300);
+            }
+            function setMuted(m){ muted=m; if(master){ try{ master.gain.value = targetGain(); }catch(e){} } }
+            // עוצמה חיצונית 0..1 (סליידר ההקרנה) — מכייל את המאסטר תוך שמירה על מצב ההשתקה
+            function setVolume(v){ vol=Math.max(0, Math.min(1, (typeof v==='number'?v:parseFloat(v))||0)); if(master){ try{ master.gain.value = targetGain(); }catch(e){} } }
+            function resume(){ if(ctx && ctx.state==='suspended'){ try{ ctx.resume(); }catch(e){} } }
+            // מצב הקשר: פועל = יש ctx ומתנגן; מושהה = הקשר קיים אך ממתין למחווה
+            function isRunning(){ return !!(playing && ctx); }
+            function isSuspended(){ return !!(ctx && ctx.state==='suspended'); }
+            return { start, stop:()=>stop(false), setMuted, setVolume, toggleMute:()=>{ setMuted(!muted); return muted; }, isMuted:()=>muted, resume, isRunning, isSuspended };
+        })();
+
+        /* ===== SHARED VOLUME CONTRACT — נשאר לתאימות, אך השליטה עברה לחלון המפעיל (מטה) ===== */
+        window.setProjectionVolume = function(v){ try{ TensionMusic.setVolume(v); }catch(e){} };
+
+        /* ===== פקד עוצמת המוזיקה בחלון המפעיל — שולט על TensionMusic ונשמר ב-localStorage ===== */
+        (function(){
+            let gameVol = (function(){ const v=parseFloat(localStorage.getItem('game_volume')); return isNaN(v)?0.8:Math.min(1,Math.max(0,v)); })();
+            let gameVolPrev = gameVol>0?gameVol:0.8;
+            function apply(){
+                try{ if(typeof TensionMusic!=='undefined' && TensionMusic.setVolume) TensionMusic.setVolume(gameVol); }catch(e){}
+                const r=document.getElementById('op-vol-range'), b=document.getElementById('op-vol-btn');
+                if(r) r.value=Math.round(gameVol*100);
+                if(b) b.textContent = gameVol<=0?'🔇':(gameVol<0.5?'🔉':'🔊');
+            }
+            window.onGameVol = function(val){ gameVol=Math.min(1,Math.max(0,parseInt(val,10)/100)); if(gameVol>0) gameVolPrev=gameVol; try{localStorage.setItem('game_volume',String(gameVol));}catch(e){} apply(); };
+            window.toggleGameMute = function(){ gameVol = gameVol>0 ? 0 : (gameVolPrev>0?gameVolPrev:0.8); try{localStorage.setItem('game_volume',String(gameVol));}catch(e){} apply(); };
+            apply();
+        })();
+
+        /* ===== STATE ===== */
+        let pageState  = 'live';  // 'live' | 'results' | 'detail'
+        let allAnswers = [];
+        // reference to projection window (set by operator)
+        let projWin = null;
+        /* Chart.js results state (mirrors poll-screen) */
+        let currentChart   = null;    // מופע ה-Chart הפעיל — נהרס לפני כל בנייה מחדש
+        let chartMode      = 'pie';   // 'pie' | 'pie-full' | 'bar' | 'bar-h' — ברירת מחדל: עוגה
+        let lastReveal     = null;    // מספר התשובה הנכונה של התוצאות האחרונות (להחלפת מצב תרשים)
+        let _lastResultsSig= null;    // הקרנה: חתימת התוצאה האחרונה שרונדרה — מונע רינדור חוזר (flicker)
+
+        /* ===== QUIZ LOOP STATE ===== */
+        let questions   = [];    // שאלות החידון (ללא פילוחים), לפי הסדר
+        let qIndex      = 0;     // אינדקס השאלה הנוכחית
+        let currentQ    = null;  // אובייקט השאלה הפעילה
+        let hasSegments = false; // האם יש במשחק פילוחים (מטופלים ב-poll-screen)
+        let segments    = [];    // הפילוחים (question_type===5) לפי order_index — לשימוש בפילוח הצולב (בשני החלונות)
+
+        /* ===== CROSS-TAB (פילוח צולב) STATE — משקף את poll-screen ===== */
+        // הצבעים OPT_COLORS / OPT_COLORS_ALPHA מוגדרים כבר בבלוק תרשים התוצאות ומשומשים כאן.
+        let crosstabCharts   = [];      // מופעי Chart של הפילוח הצולב — נהרסים לפני כל בנייה מחדש
+        let crosstabOpen     = false;   // האם שכבת הפילוח הצולב פתוחה
+        let crosstabData     = null;    // { segments:[...], segAnswers:[[..],..], curAnswers:[..], curOpts:[..], curText }
+        let crosstabSegIdx   = 0;       // הפילוח שלפיו מקבצים כרגע (activeSegIdx)
+
+        const TYPE_LABEL = { 1:'שאלה', 2:'סקר', 3:'שאלה עם תמונה', 4:'שאלה עם וידאו', 5:'פילוח' };
+        const OPT_BADGE_BG = {1:'linear-gradient(145deg,#ff6b7a,#c0392b)',2:'linear-gradient(145deg,#74b9ff,#1a6fc4)',3:'linear-gradient(145deg,#55efc4,#00b894)',4:'linear-gradient(145deg,#ffeaa7,#fdcb6e)',5:'linear-gradient(145deg,#a29bfe,#6c5ce7)',6:'linear-gradient(145deg,#fd79a8,#d63031)'};
+        const OPT_BADGE_COLOR = {1:'#fff',2:'#fff',3:'#003d2e',4:'#5c3a00',5:'#fff',6:'#fff'};
+
+        /* ===== LOCAL MEDIA (קבצים מקומיים נשמרים כ-"LOCAL:<filename>") — פתרון דרך ה-handle של התיקייה ב-IndexedDB (fDB/h/f:<game>) ===== */
+        const localMediaCache = {};
+        let _dirHandlePromise = null;
+        function getDirHandle(){
+            if(_dirHandlePromise) return _dirHandlePromise;
+            _dirHandlePromise = new Promise(res=>{
+                try{
+                    const req = indexedDB.open('fDB', 1);
+                    req.onupgradeneeded = e => { try{ e.target.result.createObjectStore('h'); }catch(_){} };
+                    req.onsuccess = e => {
+                        try{
+                            const db = e.target.result;
+                            const g = sessionStorage.getItem('current_game_name') || '';
+                            const r2 = db.transaction('h').objectStore('h').get('f:' + g);
+                            r2.onsuccess = () => res(r2.result || null);
+                            r2.onerror   = () => res(null);
+                        }catch(_){ res(null); }
+                    };
+                    req.onerror = () => res(null);
+                }catch(_){ res(null); }
+            });
+            return _dirHandlePromise;
+        }
+        async function resolveLocalMedia(name){
+            if(localMediaCache[name]) return localMediaCache[name];
+            try{
+                const dir = await getDirHandle(); if(!dir) return null;
+                if(dir.queryPermission){
+                    let p = await dir.queryPermission({ mode:'read' });
+                    // requestPermission דורש מחווה — רק לחלון המפעיל יש אחת. בהקרנה מסתמכים על הרשאה שכבר ניתנה (queryPermission).
+                    if(p !== 'granted'){ if(IS_OPERATOR){ try{ p = await dir.requestPermission({ mode:'read' }); }catch(_){ } } if(p !== 'granted') return null; }
+                }
+                const fh = await dir.getFileHandle(name);
+                const file = await fh.getFile();
+                const url = URL.createObjectURL(file);
+                localMediaCache[name] = url;
+                return url;
+            }catch(_){ return null; }
+        }
+        /* שם קובץ המדיה המקומי של שאלה (LOCAL:<filename>) או null אם אין/לא מקומי */
+        function localMediaNameOf(q){
+            if(!q || (q.question_type !== 3 && q.question_type !== 4) || !q.media_url) return null;
+            return q.media_url.indexOf('LOCAL:') === 0 ? q.media_url.slice(6) : null;
+        }
+        /* מתחיל לפתור את המדיה המקומית של שאלה ברקע (מקבילי), וממלא את המטמון.
+           נקרא ברגע הפעלת השאלה ל-current, וכן על השאלה הבאה כדי שתהיה מוכנה מראש.
+           לא מפעיל requestPermission (רק במסלול המפעיל דרך resolveLocalMedia), אין שגיאה אם נכשל. */
+        function preloadLocalMedia(q){
+            const name = localMediaNameOf(q);
+            if(!name || localMediaCache[name]) return;   // רק מקומי ושעוד לא במטמון
+            try { resolveLocalMedia(name); } catch(_){ }  // fire-and-forget — התוצאה נכנסת ל-localMediaCache
+        }
+
+        // ממלא בדיעבד את מקורות המדיה המקומית שסומנו ב-data-local-media
+        async function hydrateLocalMedia(){
+            const els = document.querySelectorAll('[data-local-media]');
+            for(const el of els){
+                const name = el.getAttribute('data-local-media');
+                const url = await resolveLocalMedia(name);   // מיידי אם כבר הופעל מראש (מטמון), אחרת פותר עכשיו
+                const loadingPh = document.getElementById('q-media-loading');
+                if(url){
+                    el.src = url; el.removeAttribute('data-local-media');
+                    el.style.display = '';                    // חושפים את המדיה
+                    if(loadingPh) loadingPh.remove();         // מסירים את "טוען…"
+                }
+                else {
+                    // לא ניתן לפתור את הקובץ המקומי (אין הרשאה/הקובץ חסר) — מציגים חלופה גלויה במקום אלמנט ריק
+                    if(loadingPh) loadingPh.remove();
+                    const ph = document.createElement('div');
+                    ph.className = 'q-media';
+                    ph.style.cssText = 'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:22vh;padding:20px;background:rgba(0,0,0,0.35);color:#ffd27a;font-weight:700;';
+                    ph.innerHTML = '<i class="fas fa-image" style="font-size:2rem;opacity:0.8"></i><span>הקובץ המקומי אינו זמין בהקרנה</span>';
+                    if(el.parentNode){ el.parentNode.replaceChild(ph, el); }
+                }
+            }
+        }
+
+        /* מצייר את השאלה הנוכחית על הכרטיס (בשני החלונות). showCorrect=true מדגיש את התשובה הנכונה. */
+        function renderQuestion(q, showCorrect) {
+            if (!q) return;
+            const card = document.getElementById('instruction-card');
+            const opts = [q.ans1, q.ans2, q.ans3, q.ans4, q.ans5, q.ans6];
+            let media = '';
+            // רק שאלת תמונה (סוג 3) מציגה מדיה בכרטיס. שאלת וידאו (סוג 4) הוצגה על מסך מלא בשלב הווידאו
+            // ולא מוצגת בכרטיס עצמו — לפי הבקשה: "שברגע שזה עובר לשאלה עצמה הוידאו לא יופיע בכלל".
+            if (q.question_type === 3 && q.media_url) {
+                const isLocal = q.media_url.indexOf('LOCAL:') === 0;
+                const localName = isLocal ? q.media_url.slice(6) : null;
+                const cached = localName ? localMediaCache[localName] : null;
+                const src  = isLocal ? (cached || '') : q.media_url;
+                const attr = (isLocal && !cached) ? ' data-local-media="' + localName.replace(/"/g,'&quot;') + '"' : '';
+                const loadingPh = (isLocal && !cached)
+                    ? `<div class="q-media" id="q-media-loading" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:22vh;background:rgba(0,0,0,0.3);color:#ffd27a;font-weight:700;"><i class="fas fa-spinner fa-spin" style="font-size:1.8rem;opacity:0.85"></i><span>טוען…</span></div>`
+                    : '';
+                media = loadingPh + `<img class="q-media"${(isLocal && !cached)?' style="display:none"':''} src="${src}"${attr} alt="">`;
+            }
+            const correctNum = cleanAnswer(q.correct_answer);   // האחדת טיפוס (טקסט/מספר) לתשובה הנכונה
+            const optsHtml = opts.map((a, i) => {
+                if (!a) return '';
+                const isCorrect = showCorrect && correctNum === (i + 1);
+                return `<div class="q-opt${isCorrect ? ' correct' : ''}">
+                    <span class="q-opt-num" style="background:${OPT_BADGE_BG[i+1]};color:${OPT_BADGE_COLOR[i+1]}">${i + 1}</span>
+                    <span class="q-opt-text">${esc(a)}</span>
+                </div>`;
+            }).join('');
+            card.innerHTML = `
+                <span class="q-type-tag">${TYPE_LABEL[q.question_type] || 'שאלה'}</span>
+                ${media}
+                <h1 style="margin-bottom:6px">${esc(q.question_text || '')}</h1>
+                <div class="q-options">${optsHtml}</div>`;
+            hydrateLocalMedia();   // פותר מקורות מדיה מקומית (LOCAL:) לאחר ההזרקה
+
+            const prog = document.getElementById('q-progress');
+            if (prog && questions.length) {
+                prog.style.display = 'block';
+                prog.innerHTML = `שאלה <b>${qIndex + 1}</b> מתוך <b>${questions.length}</b>`;
+            }
+        }
+
+        /* מפעיל שאלה חדשה: מגדיר current_question ל-id האמיתי + expires_at (דרך game-core),
+           מציג אותה, ומשדר לחלון ההקרנה. זהו התיקון שמחליף את ה-100 הקבוע. */
+        async function goToQuestion(i) {
+            qIndex = i;
+            currentQ = questions[i];
+            pageState = 'live';
+            allAnswers = [];
+            document.getElementById('results-overlay').classList.remove('visible');
+            document.getElementById('detail-overlay').classList.remove('visible');
+            if (crosstabOpen) closeCrosstab();   // סוגר פילוח צולב אם נשאר פתוח (משדר סגירה גם להקרנה)
+            if (currentChart) { currentChart.destroy(); currentChart = null; }   // תרשים של השאלה הקודמת — נהרס (מונע דליפה/flicker)
+            chartMode = 'pie'; lastReveal = null;                                // כל שאלה נפתחת בברירת המחדל: עוגה
+            if (liveScoreOpen) { closeLiveScore(); broadcast('zxc_livescore_close', {}); }  // סוגר שכבת דירוג-ביניים אם נשארה פתוחה
+            hideVoterTicker();                       // מסתיר את סרגל המצביעים ביציאה מהתוצאות
+            broadcast('zxc_ticker', { show: false });
+            const bl = document.getElementById('bubbles-layer'); if (bl) bl.innerHTML = ''; // מנקה בועות מהשאלה הקודמת
+            stopResultsCountdown();                   // מבטל טיימר מעבר-אוטומטי של השאלה הקודמת
+            stopQuestionCountdown();                   // מבטל ספירה/חשיפה-אוטומטית של השאלה הקודמת (חשוב ל-ESC → ריסטרט נקי)
+            resetFast5(); broadcast('zxc_fast5', { list: [] });  // מאפס את רשימת המהירים
+            hideVideoIntro();                         // מוודא שאין שכבת וידאו שיורית משאלה קודמת
+
+            // שאלת וידאו: הסרטון מתנגן קודם על כל המסך; ההצבעה והשאלה נפתחות רק כשהסרטון מסתיים
+            if (currentQ && currentQ.question_type === 4 && currentQ.media_url) {
+                pageState = 'video';
+                preloadLocalMedia(questions[i + 1]);
+                // ההצבעה סגורה בזמן הסרטון (הטלפון שומע שקט) — נפתחת רק בסיום הסרטון
+                try { await supabaseClient.from('active_games').update({ current_question: currentQ.id, is_active: true, accept_answers: false }).eq('game_number', numericGameNum); } catch (e) {}
+                showVideoIntro(currentQ);
+                broadcast('zxc_video', { q: currentQ, index: qIndex, total: questions.length });
+                updateHUD();
+                return;   // מפעיל השאלה נדחה עד סיום הסרטון (startQuestionAfterVideo)
+            }
+
+            await startLiveQuestion();
+        }
+
+        /* מפעיל בפועל את השאלה: מציג את הכרטיס, פותח הצבעה, מתחיל ספירה — משותף למסלול הרגיל ולסיום וידאו */
+        async function startLiveQuestion() {
+            pageState = 'live';
+            preloadLocalMedia(currentQ);              // מתחיל לפתור מדיה מקומית מיד (מקבילי)
+            renderQuestion(currentQ, false);
+            preloadLocalMedia(questions[qIndex + 1]); // prefetch של השאלה הבאה
+            if (IS_OPERATOR) TensionMusic.start((currentQ && currentQ.timer_seconds) || 30);  // מוזיקת מתח עד סוף הזמן
+            lastCheckedTime = new Date().toISOString();
+            if (answersFeed) answersFeed.reset();     // מתחיל להאזין לתשובות השאלה החדשה מאפס
+            const startedQ = currentQ;                // הגנת-מרוץ: המפעיל עלול להתקדם בזמן ההמתנה לשרת
+            try { await activateQuestion(numericGameNum, currentQ); } catch (e) { console.error(e); }  // פותח הצבעה (accept_answers=true)
+            if (currentQ !== startedQ || pageState !== 'live') {
+                // השאלה כבר הוחלפה (למשל דילוג מהיר לסרטון הבא) — שידור מאוחר של zxc_question
+                // היה עוצר את הווידאו החדש בהקרנה. לא משדרים ולא ממשיכים.
+                if (pageState === 'video') TensionMusic.stop();
+                // המפעיל כבר עבר לתוצאות בזמן ההמתנה: activateQuestion פתח את ההצבעה אחרי שנסגרה — סוגרים שוב
+                if (currentQ === startedQ && pageState !== 'live' && pageState !== 'video') {
+                    TensionMusic.stop();
+                    try { await closeLiveAnswers(numericGameNum, false); } catch (e) {}
+                }
+                return;
+            }
+            broadcast('zxc_question', { q: currentQ, index: qIndex, total: questions.length });
+            // ספירה-לאחור גלויה לכל שאלה: אותן חותמות זמן משודרות להקרנה כדי שתהיה זהה, ללא drift.
+            const cdSecs = (currentQ && currentQ.timer_seconds) || 30;
+            const startTs = Date.now();
+            const endTs   = startTs + cdSecs * 1000;
+            beginQuestionCountdown(startTs, endTs, () => {   // מפעיל: כשמגיע ל-0 → חשיפה אוטומטית (כמו Enter ב-live)
+                if (pageState === 'live') autoRevealResults();
+            });
+            broadcast('zxc_countdown', { startTs, endTs });
+            updateHUD();
+        }
+
+        /* ===== VIDEO INTRO — שאלת וידאו: הסרטון על כל המסך (בשני החלונות), ובסיומו נפתחת השאלה ===== */
+        let videoFallbackTimer = null;   // גיבוי-סיום לפי משך הסרטון
+        let videoEnding = false;         // מונע מעבר-כפול לשאלה
+        let driveFallbackUrl = null;     // קישור Google Drive (עמוד preview): נשמר כדי ליפול ל-iframe אם הניגון הישיר נכשל
+        let driveCandidates = [];        // כתובות הזרמה ישירות חלופיות לדרייב — מנסים אחת-אחת לפני נפילה ל-iframe
+        let videoFileLoaded = false;     // ההקרנה: האם כבר התקבל קובץ הווידאו המקומי (מונע אתחול כפול/גמגום)
+        let vidfileResendTimers = [];    // המפעיל: מזהי setTimeout של המשלוחים החוזרים (לניקוי אחרי ACK)
+        let vidfileAckedFor = null;      // המפעיל: מזהה השאלה שההקרנה כבר אישרה שקיבלה את קובץ הווידאו (עוצר משלוחים חוזרים)
+        /* ===== שאלת וידאו — ארכיטקטורה: ההקרנה היא הנגן הראשי =====
+           חלון התצוגה מנגן את הקובץ המקורי ישירות (חלק כמו בתצוגה מקדימה) והקול יוצא ממנו.
+           חלון הניהול מציג מוניטור: עותק מקומי מושתק של אותו סרטון, מיושר ברכות לפי סטטוס
+           ההקרנה (קפיצה רק כשהפער עולה על 1.5 שניות — בלי משחקי מהירות). דיליי קטן במוניטור
+           אינו משנה — הקהל רואה את המקור. פס הבקרה של המפעיל שולט על נגן ההקרנה מרחוק.
+           גיבוי: אם אין חלון תצוגה חי (אין סטטוס תוך 5 שניות) — המוניטור נפתח בקול והופך לראשי. */
+        async function showVideoIntro(q) {
+            const overlay = document.getElementById('video-intro');
+            const vid = document.getElementById('video-intro-el');
+            if (!overlay || !vid || !q) return;
+            clearTimeout(videoFallbackTimer);
+            videoEnding = false;
+            videoFileLoaded = false;
+            driveFallbackUrl = null;
+            driveCandidates = [];
+            opFallbackSrc = null;
+            if (vid.srcObject) { try { vid.srcObject = null; } catch (e) {} }
+            vid.removeAttribute('src');
+            vid.loop = false;
+            vid.controls = false;          // אין נגן-דפדפן: למפעיל פס-בקרה משלו, ההקרנה בלי שליטה
+            vid.muted = IS_OPERATOR;       // הקול יוצא מחלון התצוגה; מוניטור המפעיל מושתק
+            vid.preload = 'auto';
+            overlay.classList.add('visible');
+            if (IS_OPERATOR) vopReset();
+            let src = q.media_url;
+            if (src && src.indexOf('LOCAL:') === 0) {   // קובץ מקומי
+                const name = src.slice(6);
+                try { src = await resolveLocalMedia(name); } catch (e) { src = null; }
+                if (IS_OPERATOR) {
+                    vidfileAckedFor = null;
+                    vidfileResendTimers.forEach(t => clearTimeout(t));
+                    vidfileResendTimers = [];
+                    if (!src) { showVideoRetry(q); return; }   // אין הרשאת תיקייה — כפתור ניסיון חוזר
+                    opFallbackSrc = src;
+                    sendLocalVideoToProjection(name);          // ההקרנה (הנגן הראשי) מקבלת את הקובץ
+                    vidfileResendTimers.push(setTimeout(() => { if (pageState === 'video') sendLocalVideoToProjection(name); }, 500));
+                    vidfileResendTimers.push(setTimeout(() => { if (pageState === 'video') sendLocalVideoToProjection(name); }, 1200));
+                    startVideoPlayback(vid, src);              // מוניטור מקומי מושתק — תמיד מוצג בחלון הניהול
+                    return;
+                }
+                if (!src) return;   // הקרנה: הקובץ יגיע מהמפעיל ב-postMessage
+            }
+            if (!src) { if (IS_OPERATOR) showVideoRetry(q); return; }
+            // קישור Google Drive (עמוד preview אינו קובץ וידאו): מתנגן מייד דרך קישורי הזרמה ישירים,
+            // עם שליטה מלאה מהפאנל. מנסים כמה צורות קישור; עמוד ה-preview ב-iframe הוא מוצא אחרון בלבד.
+            if (src.indexOf('LOCAL:') !== 0 && /drive\.google\.com/.test(src)) {
+                const m = src.match(/\/file\/d\/([^/?#]+)/) || src.match(/[?&]id=([^&#]+)/);
+                if (m) {
+                    driveFallbackUrl = src;
+                    driveCandidates = [
+                        'https://drive.usercontent.google.com/download?id=' + m[1] + '&export=download',
+                        'https://drive.google.com/uc?export=download&confirm=t&id=' + m[1]
+                    ];
+                    src = driveCandidates.shift();
+                }
+            }
+            opFallbackSrc = src;
+            startVideoPlayback(vid, src);   // בשני החלונות: ההקרנה עם קול, המפעיל מוניטור מושתק
+        }
+        // ניגון בפועל: בהקרנה — הנגן הראשי עם קול; אצל המפעיל — מוניטור מושתק (או גיבוי בקול)
+        let driveSwitchAt = 0;
+        function nextDriveCandidate(vid){
+            if (!driveCandidates.length) return false;
+            const now = Date.now();
+            if (now - driveSwitchAt < 300) return true;   // כשל כפול (play+error) על אותו מועמד — לא שורפים שניים
+            driveSwitchAt = now;
+            startVideoPlayback(vid, driveCandidates.shift());
+            return true;
+        }
+        function startVideoPlayback(vid, src) {
+            vid.style.display = '';
+            if (vid.srcObject) { try { vid.srcObject = null; } catch (e) {} }
+            vid.src = src;
+            try { vid.load(); } catch (e) {}   // חובה אחרי נגיעה ב-srcObject — אחרת כרום מתעלם מה-src (NETWORK_NO_SOURCE)
+            try { vid.currentTime = 0; } catch (e) {}
+            const p = vid.play();
+            if (p && p.catch) p.catch((err) => {
+                if (err && err.name === 'NotAllowedError') {
+                    // הדפדפן חסם ניגון עם קול — מנגנים מושתק; בהקרנה מציעים "הקש להפעלת קול"
+                    vid.muted = true;
+                    vid.play().catch(()=>{});
+                    if (IS_PROJECTION) showProjSoundCta();
+                }
+                // דחיות אחרות של play() (למשל AbortError מטעינה חופפת) אינן כשל אמיתי — לא מדלגים
+                // בגללן. כשל מדיה אמיתי יורה אירוע 'error' על האלמנט ומטופל שם במלואו
+                // (מועמד-דרייב הבא ← iframe ← דיווח/דילוג).
+            });
+            if (IS_PROJECTION) startVidStatusBroadcast();
+            if (IS_OPERATOR) {
+                armVideoFallback(vid);   // גיבוי-סיום לפי משך — נבלם כשההקרנה חיה (vopGotStatus)
+                // מסתירים את הכיתוב ברגע שהמוניטור מציג פריים אמיתי; loadeddata כגיבוי גם כשהחלון מוסתר
+                const hideNote = () => { const n = document.getElementById('vop-note'); if (n) n.classList.remove('show'); };
+                if (vid.requestVideoFrameCallback) vid.requestVideoFrameCallback(hideNote);
+                vid.addEventListener('loadeddata', hideNote, { once: true });
+            }
+        }
+
+        /* ההקרנה משדרת סטטוס (מיקום/משך/מצב) כל חצי שנייה — מזין את פס הבקרה של המפעיל ואת גיבוי-הסיום */
+        let vidStatusTimer = null;
+        function startVidStatusBroadcast(){
+            clearInterval(vidStatusTimer);
+            vidStatusTimer = setInterval(() => {
+                if (pageState !== 'video') { clearInterval(vidStatusTimer); vidStatusTimer = null; return; }
+                const v = document.getElementById('video-intro-el');
+                if (!v || !v.getAttribute('src')) return;
+                broadcast('zxc_vid_status', { t: v.currentTime, dur: isFinite(v.duration) ? v.duration : 0, playing: !v.paused && !v.ended, r: Math.random() });
+            }, 500);
+        }
+        /* "הקש להפעלת קול" בהקרנה — כשהדפדפן דורש מחווה בחלון עצמו */
+        function showProjSoundCta(){ const c = document.getElementById('proj-sound-cta'); if (c) c.classList.add('show'); }
+        function projEnableSound(){
+            const v = document.getElementById('video-intro-el');
+            if (v) { v.muted = false; v.play().catch(()=>{}); }
+            const c = document.getElementById('proj-sound-cta'); if (c) c.classList.remove('show');
+        }
+
+        /* ===== פס הבקרה של המפעיל בשאלת וידאו — שולט מרחוק על נגן ההקרנה ===== */
+        let vopDur = 0, vopPlaying = true, vopDragging = false, vopGotStatus = false, vopNoStatusTimer = null;
+        let opFallbackSrc = null;   // מקור לניגון מקומי אצל המפעיל — רק אם אין חלון תצוגה חי
+        function fmtT(s){ s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+        function vopReset(){
+            vopDur = 0; vopPlaying = true; vopDragging = false; vopGotStatus = false;
+            const sk = document.getElementById('vop-seek');   if (sk) sk.value = 0;
+            const tm = document.getElementById('vop-time');   if (tm) tm.innerText = '0:00 / 0:00';
+            const tg = document.getElementById('vop-toggle'); if (tg) tg.innerText = '⏸';
+            const note = document.getElementById('vop-note'); if (note) note.classList.add('show');
+            // אין סטטוס מההקרנה תוך 5 שניות = אין חלון תצוגה חי — המוניטור נפתח בקול והופך לנגן הראשי
+            clearTimeout(vopNoStatusTimer);
+            vopNoStatusTimer = setTimeout(() => {
+                if (pageState === 'video' && !vopGotStatus) {
+                    if (note) note.classList.remove('show');
+                    const v = document.getElementById('video-intro-el');
+                    v.muted = false;
+                    if (v.getAttribute('src')) { if (v.paused) v.play().catch(()=>{}); }   // המוניטור כבר מנגן — רק פותחים קול
+                    else if (opFallbackSrc) startVideoPlayback(v, opFallbackSrc);          // לא התחיל (נדיר) — מתחילים עכשיו
+                }
+            }, 5000);
+        }
+        function vopUpdate(st){
+            if (st.dur) vopDur = st.dur;
+            vopPlaying = !!st.playing;
+            const tg = document.getElementById('vop-toggle'); if (tg) tg.innerText = vopPlaying ? '⏸' : '▶';
+            const sk = document.getElementById('vop-seek');
+            if (sk && !vopDragging && vopDur > 0) sk.value = Math.round(st.t / vopDur * 1000);
+            const tm = document.getElementById('vop-time');
+            if (tm) tm.innerText = fmtT(st.t) + ' / ' + fmtT(vopDur);
+        }
+        let vopLastCmd = null, vopLastCmdAt = 0;   // הפקודה האחרונה — לסינון טיקי-סטטוס ישנים שסותרים אותה
+        function vopToggle(){
+            vopLastCmd = vopPlaying ? 'pause' : 'play';
+            vopLastCmdAt = Date.now();
+            broadcast('zxc_vid_ctrl', { action: vopLastCmd, r: Math.random() });
+        }
+        (function(){
+            const sk = document.getElementById('vop-seek');
+            if (!sk) return;
+            sk.addEventListener('input',  () => { vopDragging = true; });
+            sk.addEventListener('change', () => {
+                vopDragging = false;
+                if (vopDur > 0) broadcast('zxc_vid_ctrl', { action: 'seek', time: sk.value / 1000 * vopDur, playing: vopPlaying, r: Math.random() });
+            });
+        })();
+        // אם מקור השאלה הוא Google Drive והניגון הישיר נכשל — מציג את עמוד ה-preview ב-iframe. מחזיר האם עבר ל-iframe.
+        function tryDriveIframe(){
+            if (pageState === 'video' && driveFallbackUrl) {
+                showDriveIframe(driveFallbackUrl);
+                // ההקרנה מודיעה למפעיל שגם הוא יציג את ה-iframe (ולא ימתין לסטטוס נגן שלא יגיע)
+                if (IS_PROJECTION) broadcast('zxc_vid_drive', { url: driveFallbackUrl, r: Math.random() });
+                return true;
+            }
+            return false;
+        }
+        /* עמוד ה-preview של דרייב על כל המסך. ל-iframe אין אירוע סיום — המפעיל עובר לשאלה ב-Enter. */
+        function showDriveIframe(url){
+            const overlay = document.getElementById('video-intro');
+            const vid = document.getElementById('video-intro-el');
+            if (!overlay || document.getElementById('video-drive-frame')) return;
+            clearTimeout(videoFallbackTimer);   // אין משך ידוע — אין גיבוי-סיום אוטומטי
+            if (vid) { try { vid.pause(); } catch(e){} vid.removeAttribute('src'); vid.style.display = 'none'; }
+            const f = document.createElement('iframe');
+            f.id = 'video-drive-frame';
+            f.src = url;
+            f.allow = 'autoplay; fullscreen';
+            f.style.cssText = 'width:100%;height:100%;border:0;background:#000;';
+            overlay.appendChild(f);
+            const hud = document.getElementById('hud-text');
+            if (IS_OPERATOR && hud) hud.innerText = '🎬 סרטון מדרייב — כשהסרטון מסתיים לחץ Enter למעבר לשאלה';
+        }
+        /* המפעיל: מציג בשכבת הווידאו כפתור הפעלה — הלחיצה עצמה היא המחווה שמאפשרת requestPermission לתיקייה. */
+        function showVideoRetry(q){
+            const overlay = document.getElementById('video-intro');
+            if (!overlay || document.getElementById('video-retry')) return;
+            const box = document.createElement('div');
+            box.id = 'video-retry';
+            box.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:2;';
+            box.innerHTML = '<button id="video-retry-btn" style="padding:16px 34px;border-radius:14px;border:1px solid rgba(255,255,255,0.35);background:rgba(255,255,255,0.12);color:#fff;font-size:1.2rem;font-weight:700;cursor:pointer;">▶ לחצו להפעלת הסרטון</button>'+
+                '<div style="color:rgba(255,255,255,0.55);font-size:0.95rem;">נדרש אישור גישה לתיקיית הסרטונים &nbsp;·&nbsp; Enter — דילוג לשאלה</div>';
+            overlay.appendChild(box);
+            document.getElementById('video-retry-btn').onclick = async function(){
+                const name = localMediaNameOf(q);
+                if (!name) return;
+                delete localMediaCache[name];
+                const url = await resolveLocalMedia(name);   // הלחיצה = מחווה → חלונית ההרשאה יכולה להופיע
+                if (!url) return;                            // עדיין אין הרשאה — הכפתור נשאר לניסיון נוסף
+                box.remove();
+                opFallbackSrc = url;                         // גיבוי מקומי אם אין חלון תצוגה חי
+                vopReset();
+                sendLocalVideoToProjection(name);            // ההקרנה (המנגן היחיד) מקבלת את הקובץ ומתחילה
+                vidfileResendTimers.push(setTimeout(() => { if (pageState === 'video') sendLocalVideoToProjection(name); }, 600));
+            };
+        }
+        function armVideoFallback(vid) {
+            const arm = () => {
+                const dur = (isFinite(vid.duration) && vid.duration > 0) ? vid.duration : 0;
+                clearTimeout(videoFallbackTimer);
+                if (dur) videoFallbackTimer = setTimeout(() => { if (pageState === 'video') startQuestionAfterVideo(); }, (dur + 4) * 1000);
+            };
+            if (isFinite(vid.duration) && vid.duration > 0) arm();
+            else vid.addEventListener('loadedmetadata', arm, { once:true });
+        }
+        // המפעיל קורא את הקובץ המקומי ושולח אותו להקרנה (דרך חלון המעטפת שמעביר ל-iframe)
+        async function sendLocalVideoToProjection(name) {
+            // ההקרנה כבר אישרה קבלה לשאלה הנוכחית — לא שולחים שוב (מונע שכפול הקובץ בזיכרון)
+            if (currentQ && vidfileAckedFor === currentQ.id) return;
+            try {
+                const dir = await getDirHandle(); if (!dir) return;
+                const fh = await dir.getFileHandle(name);
+                const file = await fh.getFile();
+                if (projWin && !projWin.closed) projWin.postMessage({ __clk: 'vidfile', file }, '*');
+            } catch (e) {}
+        }
+        function hideVideoIntro() {
+            clearTimeout(videoFallbackTimer);
+            clearTimeout(vopNoStatusTimer);
+            clearInterval(vidStatusTimer); vidStatusTimer = null;
+            const overlay = document.getElementById('video-intro');
+            const vid = document.getElementById('video-intro-el');
+            if (vid) { try { vid.pause(); } catch (e) {} try { vid.srcObject = null; } catch (e) {} vid.removeAttribute('src'); vid.style.display = ''; }
+            const df = document.getElementById('video-drive-frame'); if (df) df.remove();   // ניקוי iframe של דרייב
+            const vr = document.getElementById('video-retry');       if (vr) vr.remove();   // ניקוי כפתור ניסיון-חוזר
+            const cta = document.getElementById('proj-sound-cta');   if (cta) cta.classList.remove('show');
+            const note = document.getElementById('vop-note');        if (note) note.classList.remove('show');
+            if (overlay) overlay.classList.remove('visible');
+        }
+        /* סיום הסרטון (או דילוג ב-Enter) → פותח הצבעה ומציג את השאלה. מונע הרצה כפולה. */
+        async function startQuestionAfterVideo() {
+            if (pageState !== 'video' || videoEnding) return;
+            videoEnding = true;
+            clearTimeout(videoFallbackTimer);
+            hideVideoIntro();
+            broadcast('zxc_video_end', {});
+            await startLiveQuestion();
+        }
+        // אירועי הווידאו (מחוברים פעם אחת). ההקרנה — המנגן הראשי; המפעיל מנהל את זרימת המשחק.
+        (function(){
+            const vid = document.getElementById('video-intro-el');
+            if (!vid) return;
+            if (IS_PROJECTION) {
+                // ההקרנה מדווחת סיום/שגיאה — המפעיל הוא שמקדם את המשחק לשאלה
+                vid.addEventListener('ended', function(){ if (pageState === 'video') broadcast('zxc_vid_ended', { r: Math.random() }); });
+                vid.addEventListener('error', function(){
+                    if (pageState !== 'video' || !vid.getAttribute('src')) return;
+                    if (tryDriveIframe()) return;   // קישור דרייב שנכשל ב-<video> → עמוד ה-preview ב-iframe
+                    broadcast('zxc_vid_error', { r: Math.random() });
+                });
+                // מקבלת את הקובץ המקומי מהמפעיל ומנגנת מיד (היא המנגן היחיד)
+                window.addEventListener('message', function(e){
+                    if (e.data && e.data.__clk === 'vidfile' && e.data.file) {
+                        // תמיד מאשרים קבלה למפעיל (גם אם כבר טענו) כדי שיפסיק את המשלוחים החוזרים
+                        broadcast('zxc_vidfile_ok', { qid: currentQ ? currentQ.id : null, seq: currentQ ? currentQ.q_seq : null });
+                        if (videoFileLoaded) return;   // כבר קיבלנו את הקובץ לשאלה הזו — מתעלמים מכפילויות
+                        videoFileLoaded = true;
+                        try { const url = URL.createObjectURL(e.data.file); vid.controls = false; startVideoPlayback(vid, url); } catch(_){}
+                    }
+                });
+            } else {
+                // מפעיל: המוניטור מסתיים ≠ סוף אמיתי — רק כשאין הקרנה חיה (גיבוי) הוא זה שמקדם לשאלה
+                vid.addEventListener('ended', function(){ if (pageState === 'video' && vid.getAttribute('src') && !vopGotStatus) startQuestionAfterVideo(); });
+                vid.addEventListener('timeupdate', function(){
+                    if (pageState === 'video' && vid.getAttribute('src') && !vopGotStatus && isFinite(vid.duration) && vid.duration > 0 && vid.currentTime >= vid.duration - 0.35) startQuestionAfterVideo();
+                });
+                vid.addEventListener('error', function(){
+                    if (pageState !== 'video' || !vid.getAttribute('src') || vid.srcObject) return;
+                    if (nextDriveCandidate(vid)) return;              // דרייב: מנסים את הקישור הבא
+                    if (vopGotStatus) {                                // ההקרנה חיה — המוניטור נכשל לבד; לא עוצרים את המשחק
+                        const n = document.getElementById('vop-note'); if (n) n.classList.add('show');
+                        return;
+                    }
+                    if (!tryDriveIframe()) startQuestionAfterVideo();
+                });
+            }
+        })();
+
+        /* עוזר שידור לחלון ההקרנה (localStorage מפעיל storage event בחלון השני) */
+        function broadcast(key, payload) {
+            try { localStorage.setItem(key, JSON.stringify({ ts: Date.now(), ...payload })); } catch (e) {}
+        }
+
+        /* סיום החידון → לוח המובילים (הפילוחים כבר הוצגו בתחילת המשחק) */
+        async function finishQuiz() {
+            stopResultsCountdown();
+            stopQuestionCountdown();
+            TensionMusic.stop();
+            if (answersFeed) answersFeed.stop();   // עוצר את ה-feed (טיימר + realtime) לפני עזיבת הדף
+            try { await supabaseClient.from('active_games').update({ is_active:false, current_question:null, accept_answers:false }).eq('game_number', numericGameNum); } catch(e){}
+            const url = 'leaderboard.html?game=' + numericGameNum;
+            broadcast('zxc_navigate', { url });
+            setTimeout(() => { window.location.href = url; }, 80);
+        }
+
+        /* ===== OPERATOR HUD init ===== */
+        if (IS_OPERATOR) {
+            document.getElementById('operator-hud').classList.add('visible');
+            document.getElementById('hint-enter-el').style.display = 'block';
+            document.getElementById('operator-hud').innerHTML =
+                '<div class="hud-key">Enter</div>' +
+                '<div class="hud-text" id="hud-text">למעבר לדף התשובות לחץ אנטר</div>' +
+                '<div class="hud-sep"></div>' +
+                '<div class="hud-key">2</div>' +
+                '<div style="font-size:0.9rem;color:rgba(255,255,255,0.45);">דירוג ביניים</div>' +
+                '<div class="hud-sep"></div>' +
+                '<div class="hud-key">ESC</div>' +
+                '<div style="font-size:0.9rem;color:rgba(255,255,255,0.45);" id="hud-esc-text">חזרה ל-ASD</div>';
+        }
+
+        function updateHUD() {
+            const hudText = document.getElementById('hud-text');
+            const hudEsc  = document.getElementById('hud-esc-text');
+            if (!hudText) return;
+            if (pageState === 'video') {
+                hudText.innerText = '🎬 הסרטון מתנגן — ההצבעה תיפתח בסיומו  |  Enter — דילוג';
+                if (hudEsc) hudEsc.innerText = '';
+            } else if (pageState === 'live') {
+                hudText.innerText = 'למעבר לדף התשובות לחץ אנטר';
+                if (hudEsc) hudEsc.innerText = 'חזרה ל-ASD';
+            } else if (pageState === 'results') {
+                // הנחיית הפילוח הצולב מוצגת רק כשיש פילוחים במשחק (אחרת המקש לא עושה דבר)
+                hudText.innerText = 'להמשך לחץ אנטר  |  1 — רשימת מצביעים מלאה' + (segments.length ? '  |  לחץ על 0 לפילוח צולב' : '');
+                if (hudEsc) hudEsc.innerText = 'חזרה לבדיקת קליקרים';
+            } else if (pageState === 'detail') {
+                hudText.innerText = '1 — חזרה לתוצאות  |  Enter — המשך ל-QWE';
+                if (hudEsc) hudEsc.innerText = 'חזרה לתוצאות';
+            }
+        }
+
+        /* ===== INIT ===== */
+        async function initActiveGamePage() {
+            // Projection window: only listen for commands, do nothing else
+            if (IS_PROJECTION) {
+                requestAnimationFrame(handleCollisions);
+                // מודיע למפעיל שההקרנה נטענה, כדי שישדר מחדש את המצב הנוכחי (מכסה מרוץ טעינה)
+                broadcast('zxc_ready', {});
+                setTimeout(() => broadcast('zxc_ready', {}), 500);
+                return;
+            }
+
+            // OPERATOR: the projection_window was already opened by ASD and navigated here.
+            // We just need a reference to it — window.open with the same name returns
+            // the existing window WITHOUT opening a new one (spec behaviour).
+            try { projWin = window.open('', 'projection_window'); } catch(e){}
+            // חלון ההקרנה נסגר בינתיים: window.open יצר חלון ריק — טוענים אליו את ההקרנה (תחזור לדף הנוכחי)
+            (function(w){ try{ if(w && !w.closed && w.location.href==='about:blank') w.location.href='projection.html'; }catch(_){ } })(projWin);
+
+            try {
+                if (!numericGameNum) return;
+                // טוען את השאלות האמיתיות של המשחק (לפי game_number -> game_name + creator)
+                const game = await getGameByNumber(numericGameNum);
+                if (game) {
+                    const all = await getQuestions(game.game_name, game.creator_id);
+                    hasSegments = all.some(q => q.question_type === 5);   // פילוחים (מוצגים ראשונים ב-poll-screen)
+                    questions   = all.filter(q => q.question_type !== 5); // החידון: שאלות שאינן פילוח
+                    // הפילוחים עצמם — נשמרים בנפרד (ממויינים לפי order_index) עבור הפילוח הצולב
+                    segments    = all.filter(q => q.question_type === 5)
+                                     .sort((a,b)=>(a.order_index||0)-(b.order_index||0));
+                }
+
+                // פילוחים ראשונים: אם יש פילוחים ועדיין לא הוצגו — עוברים למסך הפילוחים, ואז חוזרים לחידון
+                if (hasSegments && !sessionStorage.getItem('segments_done')) {
+                    broadcast('zxc_navigate', { url: 'poll-screen.html?mode=projection' });
+                    setTimeout(() => { window.location.href = 'poll-screen.html'; }, 80);
+                    return;
+                }
+
+                if (!questions.length) {
+                    // אין שאלות חידון — אם הפילוחים כבר רצו, ישר ללוח המובילים; אחרת הודעה
+                    if (sessionStorage.getItem('segments_done')) {
+                        const url = 'leaderboard.html?game=' + numericGameNum;
+                        broadcast('zxc_navigate', { url });
+                        setTimeout(() => { window.location.href = url; }, 80);
+                    } else {
+                        document.getElementById('instruction-card').innerHTML =
+                            '<span class="ornament">✦ ✦ ✦</span><h1>אין שאלות במשחק</h1><p>הוסיפו שאלות ונסו שוב</p>';
+                    }
+                    return;
+                }
+
+                startPollingForAnswers();
+                requestAnimationFrame(handleCollisions);
+                await goToQuestion(0);              // מפעיל את השאלה הראשונה (current_question = id אמיתי)
+            } catch(err){ console.error("שגיאה:", err.message); }
+        }
+
+        /* ===== LIVE ANSWER FEED (realtime + polling fallback, from game-core) ===== */
+        let lastCheckedTime = new Date().toISOString();
+        let answersFeed = null;
+        function startPollingForAnswers() {
+            if (!numericGameNum) return;
+            answersFeed = liveAnswers(numericGameNum, {
+                getQuestionId: () => currentQ && currentQ.id,   // רק תשובות לשאלה הפעילה
+                onAnswer: (row) => {
+                    if (pageState !== 'live') return;
+                    createLiveVisualBubble(row.phone_number, row.answer_chosen);
+                    broadcast('zxc_bubble', { phone: row.phone_number, choice: row.answer_chosen }); // מראה בהקרנה
+                    addFast5(row.phone_number, row.answer_chosen);                                   // 5 המהירים
+                    broadcast('zxc_fast5', { list: fast5 });
+                }
+            });
+        }
+
+        /* ===== BUBBLE CREATION ===== */
+        function createLiveVisualBubble(phone, choice) {
+            const container = document.getElementById('bubbles-layer');
+            if (!container) return;
+            const wrapper = document.createElement('div');
+            wrapper.className = 'bubble-wrapper';
+            const startLeft = Math.random()*78+5;
+            wrapper.dataset.left = startLeft;
+            wrapper.style.left = startLeft + '%';
+            const bubble = document.createElement('div');
+            bubble.className = 'user-bubble';
+            bubble.dataset.entry = nextEntry();
+            // בלי לחשוף איזו אופציה נלחצה: צובעים את כל הבועה ירוק (נכון) או אדום (שגוי),
+            // לפי השוואת cleanAnswer(choice) === cleanAnswer(currentQ.correct_answer).
+            const isCorrect = currentQ && cleanAnswer(choice) === cleanAnswer(currentQ.correct_answer);
+            const CORRECT_BG = 'linear-gradient(145deg,rgba(85,239,196,0.9),rgba(0,184,148,0.72))';
+            const WRONG_BG   = 'linear-gradient(145deg,rgba(255,107,118,0.9),rgba(192,57,43,0.72))';
+            const CORRECT_GLOW = 'rgba(46,213,115,0.6)';
+            const WRONG_GLOW   = 'rgba(255,71,87,0.6)';
+            bubble.style.background = isCorrect ? CORRECT_BG : WRONG_BG;
+            bubble.style.boxShadow  = '0 16px 40px rgba(0,0,0,0.4), 0 0 28px '+(isCorrect?CORRECT_GLOW:WRONG_GLOW)+', inset 0 1px 0 rgba(255,255,255,0.5)';
+            const cleanPhone = nameFor(phone);
+            // מציגים רק את השם — ללא באדג' של מספר האופציה שנלחצה
+            bubble.innerHTML = '<span class="phone"><i class="fas fa-mobile-alt"></i>'+cleanPhone+'</span>';
+            wrapper.appendChild(bubble);
+            container.appendChild(wrapper);
+            setTimeout(()=>wrapper.remove(), 9500);
+        }
+
+        /* ===== COLLISION ENGINE ===== */
+        function handleCollisions() {
+            const wrappers=Array.from(document.querySelectorAll('.bubble-wrapper'));
+            for(let i=0;i<wrappers.length;i++){
+                for(let j=i+1;j<wrappers.length;j++){
+                    const b1=wrappers[i].querySelector('.user-bubble');
+                    const b2=wrappers[j].querySelector('.user-bubble');
+                    if(!b1||!b2) continue;
+                    const r1=b1.getBoundingClientRect(),r2=b2.getBoundingClientRect(),pad=20;
+                    if(r1.left<r2.right+pad&&r1.right>r2.left-pad&&r1.top<r2.bottom+pad&&r1.bottom>r2.top-pad){
+                        const pf=3;
+                        let l1=parseFloat(wrappers[i].dataset.left),l2=parseFloat(wrappers[j].dataset.left);
+                        if(r1.left<r2.left){l1-=pf;l2+=pf;}else{l1+=pf;l2-=pf;}
+                        l1=Math.max(1,Math.min(l1,88));l2=Math.max(1,Math.min(l2,88));
+                        wrappers[i].dataset.left=l1;wrappers[j].dataset.left=l2;
+                        wrappers[i].style.left=l1+'%';wrappers[j].style.left=l2+'%';
+                        b1.classList.add('flash-repel');b2.classList.add('flash-repel');
+                        setTimeout(()=>{b1.classList.remove('flash-repel');b2.classList.remove('flash-repel');},250);
+                    }
+                }
+            }
+            requestAnimationFrame(handleCollisions);
+        }
+
+        /* ===== TOP-5 FASTEST ===== */
+        let fast5 = [];
+        const fast5Seen = new Set();
+        const F5_CHOICE_BG = {1:'#c0392b',2:'#1a6fc4',3:'#00b894',4:'#b5760a',5:'#6c5ce7',6:'#d63031'};
+        function renderFast5(){
+            const box=document.getElementById('fast5'), rows=document.getElementById('fast5-rows');
+            if(!box||!rows) return;
+            if(!fast5.length){ box.classList.remove('visible'); rows.innerHTML=''; return; }
+            rows.innerHTML = fast5.slice(0,5).map((f,i)=>{
+                // צובעים את השם ירוק/אדום לפי נכונות — בלי לחשוף את מספר האופציה
+                const isCorrect = currentQ && cleanAnswer(f.choice) === cleanAnswer(currentQ.correct_answer);
+                const nameColor = isCorrect ? '#2ed573' : '#ff6b81';
+                return '<div class="f5-row"><span class="f5-rank">'+(i+1)+'</span>'+
+                       '<span class="f5-name" style="color:'+nameColor+'">'+nameFor(f.phone)+'</span></div>';
+            }).join('');
+            box.classList.add('visible');
+        }
+        // אופרטור: מוסיף מצביע חדש לרשימת המהירים (עד 5, ראשון-ראשון) ומשדר להקרנה
+        function addFast5(phone, choice){
+            const key=String(phone||'');
+            if(!key || fast5Seen.has(key) || fast5.length>=5) return;
+            fast5Seen.add(key); fast5.push({phone, choice}); renderFast5();
+        }
+        function resetFast5(){ fast5=[]; fast5Seen.clear(); const b=document.getElementById('fast5'); if(b) b.classList.remove('visible'); }
+
+        /* ===== PER-QUESTION COUNTDOWN — מוצג בכל שאלה בשני החלונות, ללא drift דרך startTs/endTs משודרים.
+           כשמגיע ל-0 המפעיל חושף אוטומטית את התוצאות (אותו מסלול כמו Enter ב-live). ===== */
+        const CD_CIRC = 2 * Math.PI * 20;   // היקף מעגל ה-SVG (r=20)
+        let cdTick=null;          // אינטרוול העדכון הוויזואלי (שני החלונות)
+        let cdAutoReveal=null;    // טיימר החשיפה האוטומטית (מפעיל בלבד)
+        let cdStartTs=0, cdEndTs=0;
+        function stopQuestionCountdown(){
+            if(cdTick){ clearInterval(cdTick); cdTick=null; }
+            if(cdAutoReveal){ clearTimeout(cdAutoReveal); cdAutoReveal=null; }
+            const box=document.getElementById('q-countdown');
+            if(box) box.classList.remove('visible','urgent');
+        }
+        // מצייר את מצב הספירה לפי startTs/endTs (זהה בשני החלונות → אין drift)
+        function renderQuestionCountdown(){
+            const box=document.getElementById('q-countdown');
+            const numEl=document.getElementById('cd-num');
+            const prog=document.getElementById('cd-prog-circle');
+            if(!box||!numEl||!prog) return;
+            const totalMs=Math.max(1, cdEndTs-cdStartTs);
+            const now=Date.now();
+            const remainMs=Math.max(0, cdEndTs-now);
+            const remainSec=Math.ceil(remainMs/1000);
+            const frac=Math.max(0, Math.min(1, remainMs/totalMs));   // 1 בהתחלה → 0 בסוף
+            numEl.innerText=remainSec;
+            prog.style.strokeDasharray=CD_CIRC;
+            prog.style.strokeDashoffset=(CD_CIRC*(1-frac)).toFixed(2);
+            box.classList.toggle('urgent', remainSec<=5 && remainMs>0);
+            box.classList.add('visible');
+        }
+        // מפעיל את הספירה משני החותמות. onEnd נקרא רק במפעיל (חשיפה אוטומטית).
+        function beginQuestionCountdown(startTs, endTs, onEnd){
+            stopQuestionCountdown();
+            cdStartTs=startTs; cdEndTs=endTs;
+            renderQuestionCountdown();
+            cdTick=setInterval(()=>{
+                renderQuestionCountdown();
+                if(Date.now()>=cdEndTs){ if(cdTick){ clearInterval(cdTick); cdTick=null; } }
+            }, 250);
+            if(typeof onEnd==='function'){
+                const delay=Math.max(0, endTs-Date.now());
+                cdAutoReveal=setTimeout(()=>{ cdAutoReveal=null; onEnd(); }, delay);
+            }
+        }
+
+        /* ===== מסך התוצאות אינו עובר אוטומטית =====
+           המעבר-האוטומטי הוסר לחלוטין: אחרי שהתוצאות מוצגות, הדרך היחידה לשאלה הבאה היא
+           לחיצת Enter של המפעיל. הפונקציות הבאות נותרו כ-no-op כדי לא לשבור קריאות קיימות. */
+        let resultsTimer=null;
+        function stopResultsCountdown(){ /* אין טיימר מעבר-אוטומטי יותר */ }
+
+        /* ===== CHART (Chart.js) — משקף את rebuildChart של poll-screen ===== */
+        const OPT_COLORS = ['#ff4757','#1e90ff','#2ed573','#ffa502','#7158e2','#e84393'];
+        const OPT_COLORS_ALPHA = ['rgba(255,71,87,0.8)','rgba(30,144,255,0.8)','rgba(46,213,115,0.8)','rgba(255,165,2,0.8)','rgba(113,88,226,0.8)','rgba(232,67,147,0.8)'];
+
+        // המפעיל לחץ על כפתור מצב תרשים: בונה מחדש מקומית ומשדר להקרנה
+        function switchChart(mode) {
+            chartMode = mode;
+            ['pie','pie-full','bar','bar-h'].forEach(m=>document.getElementById('btn-'+m)?.classList.remove('active'));
+            document.getElementById('btn-'+mode)?.classList.add('active');
+            if (currentQ && (pageState==='results' || pageState==='detail')) rebuildChart(currentQ, allAnswers||[], lastReveal);
+            // סנכרון מצב התרשים למסך המוקרן (רק המפעיל משדר; ההקרנה מיישרת קו דרך zxc_chartmode)
+            if (IS_OPERATOR) broadcast('zxc_chartmode', { mode });
+        }
+
+        // מיישם מצב תרשים חדש בלי לשדר מחדש — לשימוש בצד ההקרנה
+        function applyChartMode(mode) {
+            chartMode = mode;
+            ['pie','pie-full','bar','bar-h'].forEach(m=>document.getElementById('btn-'+m)?.classList.remove('active'));
+            document.getElementById('btn-'+mode)?.classList.add('active');
+            if (currentQ && (pageState==='results' || pageState==='detail')) rebuildChart(currentQ, allAnswers||[], lastReveal);
+        }
+
+        function rebuildChart(q, deduped, reveal) {
+            // כל האפשרויות הקיימות בשאלה (ans1..6 לא-ריקות) — גם אם אף אחד לא הצביע להן
+            const optNums = [];
+            for (let n=1; n<=6; n++) { if (q && q['ans'+n] != null && String(q['ans'+n]).trim() !== '') optNums.push(n); }
+            if (!optNums.length) return;
+            const counts = optNums.map(n=>deduped.filter(r=>cleanAnswer(r.answer_chosen)===n).length);
+            const total  = deduped.length || 1;
+            // התשובה הנכונה מסומנת ב-✓ בתווית (זה חידון!)
+            const labels = optNums.map(n=>`${n}. ${esc(String(q['ans'+n]))}${reveal===n?' ✓':''}`);
+            const colorsA = optNums.map(n=>OPT_COLORS_ALPHA[n-1]);
+            const colors  = optNums.map(n=>OPT_COLORS[n-1]);
+            const pctVals = counts.map(c=>parseFloat(((c/total)*100).toFixed(1)));
+            const pctLabels = pctVals.map(p=>p+'%');
+            // שאלה שאף אחד לא הצביע בה — עדיין מוצגת: עוגה בפרוסות שוות (placeholder) עם "0 (0%)" על כל אפשרות
+            const noVotes = deduped.length === 0;
+
+            if (currentChart) { currentChart.destroy(); currentChart=null; }
+            const canvas = document.getElementById('results-chart');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+
+            // shared label plugin that draws text directly on chart
+            const labelPlugin = {
+                id:'inlineLabels',
+                afterDatasetsDraw(chart){
+                    const {ctx:c}=chart;
+                    const meta=chart.getDatasetMeta(0);
+                    meta.data.forEach((el,i)=>{
+                        const val=counts[i];
+                        if(!val && !noVotes) return;   // ב"אפס מצביעים" מציגים 0 (0%) על כל אפשרות
+                        const pct=pctLabels[i];
+                        const txt=`${val} (${pct})`;
+                        c.save();
+                        c.fillStyle='#fff';
+                        c.font='bold 12px Assistant';
+                        c.textAlign='center';
+                        c.textBaseline='middle';
+                        const {x,y}=el.tooltipPosition(false);
+                        c.fillText(txt,x,y);
+                        c.restore();
+                    });
+                }
+            };
+
+            const legendOpts = { display:true, position:'bottom', labels:{color:'rgba(255,255,255,0.75)',font:{family:'Assistant',size:12},padding:12,boxWidth:14} };
+            const tooltipOpts = { callbacks:{ label: c=>`${labels[c.dataIndex]}: ${counts[c.dataIndex]} (${pctLabels[c.dataIndex]})` } };   // counts ולא c.raw — כדי שבעוגת אפס-מצביעים (placeholder) הריחוף יציג 0 ולא 1
+
+            if (chartMode==='pie' || chartMode==='pie-full') {
+                currentChart = new Chart(ctx, {
+                    type:'doughnut',
+                    data:{ labels, datasets:[{ data: noVotes ? counts.map(()=>1) : counts, backgroundColor:colorsA, borderColor:colors, borderWidth:2, hoverOffset:8 }] },
+                    options:{
+                        responsive:true, maintainAspectRatio:true,
+                        cutout: chartMode==='pie-full' ? '0%' : '45%',
+                        plugins:{ legend:legendOpts, tooltip:tooltipOpts }
+                    },
+                    plugins:[labelPlugin]
+                });
+            } else {
+                // 'bar' = פסים אופקיים (indexAxis:y), 'bar-h' = עמודות אנכיות/עומדות (indexAxis:x)
+                const isH = (chartMode==='bar');
+                currentChart = new Chart(ctx, {
+                    type:'bar',
+                    data:{ labels, datasets:[{
+                        data:counts, backgroundColor:colorsA, borderColor:colors,
+                        borderWidth:2, borderRadius:8
+                    }] },
+                    options:{
+                        responsive:true, maintainAspectRatio:true,
+                        indexAxis: isH ? 'y' : 'x',
+                        scales:{
+                            x:{ suggestedMax: noVotes ? 1 : undefined, ticks:{color:'rgba(255,255,255,0.6)'}, grid:{color:'rgba(255,255,255,0.08)'} },
+                            y:{ suggestedMax: noVotes ? 1 : undefined, ticks:{color:'rgba(255,255,255,0.75)',font:{size:12}}, grid:{display:false} }
+                        },
+                        plugins:{ legend:legendOpts, tooltip:tooltipOpts }
+                    },
+                    plugins:[{
+                        id:'barLabels',
+                        afterDatasetsDraw(chart){
+                            const {ctx:c}=chart;
+                            chart.getDatasetMeta(0).data.forEach((bar,i)=>{
+                                const val=counts[i];
+                                if(!val && !noVotes) return;   // ב"אפס מצביעים" כותבים 0 (0%) על כל עמודה
+                                const txt=`${val} (${pctLabels[i]})`;
+                                c.save();
+                                c.fillStyle='rgba(255,255,255,0.9)';
+                                c.font='bold 11px Assistant';
+                                c.textAlign='center';
+                                c.textBaseline='middle';
+                                const {x,y}=bar;
+                                c.fillText(txt,x,y);
+                                c.restore();
+                            });
+                        }
+                    }]
+                });
+            }
+        }
+
+        /* ===== BUILD RESULTS UI ===== */
+        function buildResultsUI(deduped, reveal) {
+            const f5=document.getElementById('fast5'); if(f5) f5.classList.remove('visible');  // מסתיר את רשימת המהירים כשעוברים לתוצאות
+            broadcast('zxc_fast5', { list: [] });   // מסתיר גם בהקרנה, בסנכרון עם המפעיל
+            lastReveal = reveal;
+            // כפתורי מצב התרשים משקפים את המצב הנוכחי (ברירת מחדל: עוגה — מאופס בכל שאלה חדשה)
+            ['pie','pie-full','bar','bar-h'].forEach(m=>document.getElementById('btn-'+m)?.classList.remove('active'));
+            document.getElementById('btn-'+chartMode)?.classList.add('active');
+            rebuildChart(currentQ, deduped, reveal);
+            // שורת "תשובה נכונה" ירוקה מתחת לתרשים (מסתתרת בסקר, שאין בו תשובה נכונה)
+            const line=document.getElementById('chart-correct-line');
+            if(line){
+                if(reveal!=null && currentQ && currentQ['ans'+reveal]!=null && String(currentQ['ans'+reveal]).trim()!==''){
+                    line.innerHTML='<span class="correct-tag"><i class="fas fa-check-circle"></i> תשובה נכונה: '+reveal+'. '+esc(String(currentQ['ans'+reveal]))+'</span>';
+                    line.style.display='block';
+                }else{
+                    line.innerHTML='';
+                    line.style.display='none';
+                }
+            }
+            document.getElementById('results-subtitle-text').innerText = 'סה"כ '+deduped.length+' מצביעים';
+            document.getElementById('results-overlay').classList.add('visible');
+        }
+
+        /* ===== ENHANCEMENT 2: VOTER TICKER ===== */
+        // צבעי הצ'יפים לפי בחירה 1-6 (אותה פלטה של הבועות/התגים)
+        const TICKER_CHIP_BG={1:'linear-gradient(145deg,#ff6b7a,#c0392b)',2:'linear-gradient(145deg,#74b9ff,#1a6fc4)',3:'linear-gradient(145deg,#55efc4,#00b894)',4:'linear-gradient(145deg,#ffeaa7,#fdcb6e)',5:'linear-gradient(145deg,#a29bfe,#6c5ce7)',6:'linear-gradient(145deg,#fd79a8,#d63031)'};
+        const TICKER_CHOICE_COLOR={1:'#c0392b',2:'#1a6fc4',3:'#00b894',4:'#b5760a',5:'#6c5ce7',6:'#d63031'};
+
+        function buildTickerChips(list){
+            return list.map(r=>{
+                const c=parseInt(r.answer_chosen);
+                const phone=nameFor(r.phone_number);
+                const bg=TICKER_CHIP_BG[c]||'linear-gradient(145deg,#dfe6e9,#b2bec3)';
+                const cc=TICKER_CHOICE_COLOR[c]||'#2d3436';
+                return '<span class="ticker-chip" style="background:'+bg+'"><span class="tk-phone">'+phone+'</span><span class="tk-arrow">&#8592;</span><span class="tk-choice" style="color:'+cc+'">'+(c||'?')+'</span></span>';
+            }).join('');
+        }
+
+        // מציג את סרגל המצביעים הנע בראש המסך (בשני החלונות). list = allAnswers
+        function showVoterTicker(list){
+            const ticker=document.getElementById('voter-ticker');
+            const track=document.getElementById('voter-ticker-track');
+            if(!ticker||!track) return;
+            if(!list||!list.length){ hideVoterTicker(); return; }
+            const chips=buildTickerChips(list);
+            track.innerHTML=chips+chips;   // כפול כדי ליצור לולאה חלקה
+            const dur=Math.max(14, list.length*2.2);
+            track.style.animationDuration=dur+'s';
+            ticker.classList.add('visible');
+        }
+        function hideVoterTicker(){
+            const ticker=document.getElementById('voter-ticker');
+            if(ticker) ticker.classList.remove('visible');
+        }
+
+        /* ===== ENHANCEMENT 3: LIVE TEMPORARY SCORE ===== */
+        let liveScoreOpen=false;
+        let lastLiveScoreRows=null;   // נשמר כדי לשחזר את שכבת דירוג-הביניים אם ההקרנה נטענת מחדש
+
+        // מצייר את הרשימה המדורגת מתוך שורות שכבר חושבו (בשני החלונות)
+        function renderLiveScore(rows){
+            const track=document.getElementById('livescore-track');
+            const viewport=document.getElementById('livescore-viewport');
+            const sub=document.getElementById('livescore-sub');
+            if(!track||!viewport) return;
+            rows=rows||[];
+            if(sub) sub.innerText='סה"כ '+rows.length+' משתתפים';
+            function buildRows(){
+                return rows.map((r,idx)=>{
+                    const rank=idx+1;
+                    const phone=nameFor(r.phone);
+                    const topCls = rank<=3 ? ' top'+rank : '';
+                    return '<div class="ls-row'+topCls+'">'+
+                        '<div class="ls-rank">'+rank+'</div>'+
+                        '<div class="ls-phone">'+phone+'</div>'+
+                        '<div class="ls-correct"><i class="fas fa-check"></i>'+(r.correct||0)+'</div>'+
+                        '<div class="ls-score">'+(r.score||0)+'</div>'+
+                    '</div>';
+                }).join('');
+            }
+            const html=buildRows();
+            if(rows.length>7){
+                track.innerHTML=html+html;   // כפול ללולאה חלקה (credits)
+                viewport.classList.add('scrolling');
+                track.style.animationDuration=Math.max(18, rows.length*2.4)+'s';
+            } else {
+                track.innerHTML=html;
+                viewport.classList.remove('scrolling');
+                track.style.animationDuration='';
+            }
+            document.getElementById('livescore-overlay').classList.add('visible');
+            liveScoreOpen=true;
+        }
+
+        function closeLiveScore(){
+            document.getElementById('livescore-overlay').classList.remove('visible');
+            liveScoreOpen=false;
+        }
+
+        // אופרטור: מחשב מחדש ומציג + משדר להקרנה
+        async function openLiveScoreOperator(){
+            const track=document.getElementById('livescore-track');
+            const sub=document.getElementById('livescore-sub');
+            if(sub) sub.innerText='טוען...';
+            if(track) track.innerHTML='';
+            document.getElementById('livescore-overlay').classList.add('visible');
+            liveScoreOpen=true;
+            let rows=[];
+            try {
+                const lb = await computeLeaderboard(numericGameNum);
+                rows = (lb && lb.rows) ? lb.rows : [];
+            } catch(e){ console.error(e); }
+            lastLiveScoreRows = rows;
+            renderLiveScore(rows);
+            broadcast('zxc_livescore', { rows });
+        }
+
+        /* חשיפה אוטומטית כשהספירה מגיעה ל-0 — אותו מסלול כמו Enter במצב live */
+        async function autoRevealResults() {
+            if (pageState !== 'live') return;
+            stopQuestionCountdown();
+            const hud = document.getElementById('hud-text');
+            if (hud) hud.innerText = 'מעבד תשובות...';
+            if (numericGameNum) {
+                try {
+                    await supabaseClient.from('active_games')
+                        .update({ is_active: false, current_question: null, accept_answers: false })
+                        .eq('game_number', numericGameNum);
+                } catch(e){}
+            }
+            await fetchAndShowResults();
+            updateHUD();
+        }
+
+        /* ===== FETCH & SHOW RESULTS (operator) ===== */
+        async function fetchAndShowResults() {
+            if (!currentQ) return;
+            stopQuestionCountdown();   // חשיפת תוצאות → עוצרים את הספירה הגלויה והחשיפה-האוטומטית
+            broadcast('zxc_countdown', { stop: true });
+            TensionMusic.stop();   // חושפים את התשובה → עוצרים את מוזיקת המתח
+            let rows=[];
+            try {
+                // שולפים את כל תשובות המשחק ומסננים לשאלה הפעילה בצד הלקוח לפי השוואת מחרוזות —
+                // זהה ללוגיקת ה-feed החי (String(question_number)===String(id)). כך התוצאות סופרות בדיוק
+                // את מה שראינו בבועות, ולא נופלות בגלל אי-התאמת טיפוס (טקסט מול מספר) ב-eq של ה-DB.
+                // רק תשובות ההרצה הנוכחית (לא חזרות קודמות), בכל הכמות, עם ניסיון חוזר (klik-run.js)
+                const data=await KlikRun.fetchRunAnswersRetry(supabaseClient, numericGameNum);
+                rows=data.filter(r=>String(r.question_number)===String(currentQ.id));
+            } catch(e){}
+            const recent=rows;
+
+            // deduplicate — keep the LATEST (max answered_at) answer per phone (זהה ל-game-core: replays מנצחים).
+            // rows כבר ממוינים answered_at ASC → מעבר קדימה ודריסה שומר על התשובה האחרונה לכל טלפון.
+            const latestByKey=new Map();
+            recent.forEach(r=>{const k=r.phone_number||('anon_'+r.id);latestByKey.set(k,r);});
+            // שומרים על סדר זמן-ההצבעה (answered_at ASC) לפי התשובה האחרונה של כל טלפון
+            const deduped=[...latestByKey.values()].sort((a,b)=>new Date(a.answered_at)-new Date(b.answered_at));
+            allAnswers=deduped; // in vote-time order (by each phone's latest answer)
+
+            // show distribution + reveal the correct answer (for scoreable questions)
+            const reveal = isScoreable(currentQ.question_type) ? cleanAnswer(currentQ.correct_answer) : null;
+            buildResultsUI(deduped, reveal);
+            renderQuestion(currentQ, reveal != null);   // highlight correct option on the card
+            pageState='results';
+
+            // סרגל מצביעים נע בראש המסך (מוצג אוטומטית עם כניסה לתוצאות)
+            showVoterTicker(deduped);
+            broadcast('zxc_ticker', { show: true, data: deduped });
+
+            // broadcast to projection window (כולל מצב התרשים — ההקרנה מרנדרת באותו מצב)
+            broadcast('zxc_results', { data: deduped, reveal, q: currentQ, chartMode });
+
+            // מסך התוצאות אינו עובר אוטומטית — המעבר לשאלה הבאה נעשה רק בלחיצת Enter של המפעיל.
+        }
+
+        /* ===== CROSS-TAB (פילוח צולב) — פילוח של השאלה הנוכחית מול הפילוחים (segments) ===== */
+        // אפשרויות שאלה/פילוח: ans1..6 הלא-ריקות
+        function optsOf(q){ return q ? [q.ans1,q.ans2,q.ans3,q.ans4,q.ans5,q.ans6].filter(Boolean) : []; }
+
+        // מפעיל בלבד: שולף מ-game_answers את תשובות כל פילוח (question_number===seg.id), מדדופל לפי טלפון,
+        // ובונה את מטען הנתונים שהפרויקציה תרנדר ממנו (בלי לרוץ שאילתות משלה).
+        async function buildCrosstabDataFromState(){
+            // שליפה אחת בלבד ל-game_answers של כל המשחק (עם חלון 6 שעות כמו בתוצאות/leaderboard),
+            // ואז חלוקה בצד-הלקוח לפי question_number לכל הפילוחים — במקום SELECT מלא בלולאה לכל פילוח (הקפאת המפעיל).
+            const segIds = segments.map(s=>String(s.id));
+            let allRows=[];
+            try{
+                allRows=await KlikRun.fetchRunAnswersRetry(supabaseClient, numericGameNum,
+                    q=>segIds.length ? q.in('question_number', segments.map(s=>s.id)) : q);
+            }catch(e){}
+            const recent=allRows;   // כבר מסונן להרצה הנוכחית
+
+            // חלוקה לפי question_number (השוואת מחרוזות — זהה ל-feed החי), עם דדופ טלפון פנימי לכל פילוח
+            const rowsBySeg=new Map(); // seg.id(String) -> Map(phone -> row) [answered_at ASC → הדריסה שומרת על האחרון]
+            segIds.forEach(id=>rowsBySeg.set(id, new Map()));
+            recent.forEach(r=>{
+                const key=String(r.question_number);
+                const m=rowsBySeg.get(key);
+                if(m && r.phone_number) m.set(r.phone_number, r); // דדופ לפי טלפון — התשובה האחרונה מנצחת (כמו game-core)
+            });
+
+            const segAnswers = segments.map(seg=>{
+                const m=rowsBySeg.get(String(seg.id));
+                return m ? [...m.values()].map(r=>({phone_number:r.phone_number, answer_chosen:r.answer_chosen})) : [];
+            });
+            return {
+                segments: segments.map(s=>({ id:s.id, question_text:s.question_text, ans1:s.ans1,ans2:s.ans2,ans3:s.ans3,ans4:s.ans4,ans5:s.ans5,ans6:s.ans6 })),
+                segAnswers,
+                curAnswers: (allAnswers||[]).map(r=>({phone_number:r.phone_number, answer_chosen:r.answer_chosen})),
+                curOpts: optsOf(currentQ),
+                curText: currentQ ? currentQ.question_text : ''
+            };
+        }
+
+        // מפעיל: משדר את מצב הפילוח הצולב (פתוח/סגור + הפילוח הפעיל + כל הנתונים) להקרנה
+        function broadcastCrosstab(){
+            if(!IS_OPERATOR) return;
+            broadcast('zxc_crosstab', {
+                open: crosstabOpen,
+                activeSegIdx: crosstabSegIdx,
+                data: crosstabOpen ? crosstabData : null
+            });
+        }
+
+        // פותח את הפילוח הצולב: מפעיל בונה מה-state (async), הקרנה מקבלת data מהשידור
+        async function openCrosstab(data){
+            if(data){
+                crosstabData = data;
+            } else {
+                if(!segments.length){
+                    const hud=document.getElementById('hud-text');
+                    if(hud) hud.innerText='אין פילוחים לפילוח צולב';
+                    return;
+                }
+                crosstabData = await buildCrosstabDataFromState();
+                crosstabSegIdx = 0;
+            }
+            renderCrosstab();
+            document.getElementById('crosstab-overlay').classList.add('visible');
+            crosstabOpen = true;
+            if(IS_OPERATOR) broadcastCrosstab();
+        }
+
+        // TOGGLE — מקש 0 במפעיל בזמן תוצאות: פותח אם סגור, סוגר אם פתוח. בלי פילוחים — לא עושה כלום (הודעה קצרה).
+        async function toggleCrosstab(){
+            if(crosstabOpen){ closeCrosstab(); return; }
+            await openCrosstab();
+        }
+
+        // מרנדר את מעטפת הפילוח הצולב (כותרת + כפתורי בחירת פילוח) ומצייר את הפיות לפי crosstabSegIdx
+        function renderCrosstab(){
+            if(!crosstabData) return;
+            document.getElementById('ct-title').innerText = `פילוח צולב: ${crosstabData.curText||''}`;
+            const btnsEl=document.getElementById('ct-filter-btns');
+            btnsEl.innerHTML='';
+            crosstabData.segments.forEach((s,i)=>{
+                const btn=document.createElement('button');
+                btn.className='filter-btn'+(i===crosstabSegIdx?' active':'');
+                btn.innerText=`לפי: ${s.question_text}`;
+                btn.onclick=()=>{
+                    crosstabSegIdx=i;
+                    document.querySelectorAll('#ct-filter-btns .filter-btn').forEach(b=>b.classList.remove('active'));
+                    btn.classList.add('active');
+                    renderCrosstabCharts(i);
+                    if(IS_OPERATOR && crosstabOpen) broadcastCrosstab();   // משדר את הפילוח הפעיל להקרנה
+                };
+                btnsEl.appendChild(btn);
+            });
+            renderCrosstabCharts(crosstabSegIdx);
+        }
+
+        // מצייר דונאט לכל אפשרות של הפילוח הנבחר: איך אותם טלפונים ענו על השאלה הנוכחית
+        function renderCrosstabCharts(segIdx){
+            crosstabCharts.forEach(ch=>{ try{ch.destroy();}catch(e){} });
+            crosstabCharts=[];
+            const chartsEl=document.getElementById('ct-charts');
+            chartsEl.innerHTML='';
+            if(!crosstabData) return;
+
+            const seg      = crosstabData.segments[segIdx];
+            const segAns   = (crosstabData.segAnswers && crosstabData.segAnswers[segIdx]) || [];
+            const curAns   = crosstabData.curAnswers || [];
+            const segOpts  = optsOf(seg);
+            const curOpts  = crosstabData.curOpts || [];
+
+            document.getElementById('ct-sub').innerText = seg ? `"${seg.question_text}" ← "${crosstabData.curText||''}"` : '';
+
+            if(!segAns.length || !curAns.length || !curOpts.length){
+                chartsEl.innerHTML=`<div style="color:rgba(255,255,255,0.4);text-align:center;padding:30px;">אין מספיק נתונים לפילוח צולב</div>`;
+                return;
+            }
+
+            // מפה: טלפון → תשובתו בשאלה הנוכחית
+            const curMap={};
+            curAns.forEach(r=>{ if(r.phone_number) curMap[r.phone_number]=parseInt(r.answer_chosen); });
+
+            segOpts.forEach((optTxt,oi)=>{
+                const groupVal=oi+1;
+                // הטלפונים שבחרו באפשרות הזו בפילוח
+                const groupPhones=segAns.filter(r=>parseInt(r.answer_chosen)===groupVal).map(r=>r.phone_number).filter(Boolean);
+                if(!groupPhones.length) return;
+                // כמה מהם ענו על כל אפשרות של השאלה הנוכחית
+                const counts=curOpts.map((_,ci)=>groupPhones.filter(ph=>curMap[ph]===ci+1).length);
+                const answered=groupPhones.filter(ph=>curMap[ph]!==undefined).length;
+                if(!answered) return;
+
+                const wrap=document.createElement('div');
+                wrap.className='crosstab-pie-wrap';
+                const lbl=document.createElement('div');
+                lbl.className='crosstab-pie-label';
+                lbl.style.color=OPT_COLORS[oi%OPT_COLORS.length];
+                lbl.innerText=`${groupVal}. ${optTxt}`;
+                const cnt=document.createElement('div');
+                cnt.className='crosstab-pie-count';
+                cnt.innerText=`${answered} מתוך ${groupPhones.length} ענו`;
+                const canvas=document.createElement('canvas');
+                canvas.style.maxHeight='200px';
+                wrap.appendChild(lbl); wrap.appendChild(cnt); wrap.appendChild(canvas);
+                chartsEl.appendChild(wrap);
+
+                const pctVals=counts.map(c=>answered>0?parseFloat(((c/answered)*100).toFixed(1)):0);
+                const pctLabels=pctVals.map(p=>p+'%');
+
+                // תוסף — כותב את האחוז ישירות על כל פרוסה
+                const ctInlinePct={
+                    id:'ctInlinePct',
+                    afterDatasetsDraw(chart){
+                        const {ctx:c2}=chart;
+                        const meta=chart.getDatasetMeta(0);
+                        meta.data.forEach((el,i)=>{
+                            if(!counts[i]) return;
+                            c2.save();
+                            c2.fillStyle='#fff';
+                            c2.font='bold 12px Assistant';
+                            c2.textAlign='center';
+                            c2.textBaseline='middle';
+                            const {x,y}=el.tooltipPosition(false);
+                            c2.fillText(pctLabels[i],x,y);
+                            c2.restore();
+                        });
+                    }
+                };
+
+                const ch=new Chart(canvas,{
+                    type:'doughnut',
+                    data:{labels:curOpts.map((t,i)=>`${i+1}. ${t}`),datasets:[{data:counts,backgroundColor:OPT_COLORS_ALPHA,borderColor:OPT_COLORS,borderWidth:2}]},
+                    options:{responsive:true,maintainAspectRatio:true,cutout:'40%',
+                        plugins:{legend:{display:false},
+                                 tooltip:{callbacks:{label:c=>`${curOpts[c.dataIndex]}: ${c.raw} (${pctLabels[c.dataIndex]})`}}}},
+                    plugins:[ctInlinePct]
+                });
+                crosstabCharts.push(ch);
+
+                // מקרא אחוזים מפורש מתחת לדונאט
+                const legend=document.createElement('div');
+                legend.className='crosstab-pie-legend';
+                curOpts.forEach((t,ci)=>{
+                    const row=document.createElement('div');
+                    row.className='ct-legend-row';
+                    row.innerHTML=`<span class="ct-legend-dot" style="background:${OPT_COLORS[ci%OPT_COLORS.length]}"></span>`+
+                        `<span class="ct-legend-txt">${ci+1}. ${esc(t)}</span>`+
+                        `<span class="ct-legend-pct" style="color:${OPT_COLORS[ci%OPT_COLORS.length]}">${pctLabels[ci]}</span>`+
+                        `<span class="ct-legend-cnt">(${counts[ci]})</span>`;
+                    legend.appendChild(row);
+                });
+                wrap.appendChild(legend);
+            });
+
+            if(!chartsEl.children.length){
+                chartsEl.innerHTML=`<div style="color:rgba(255,255,255,0.4);text-align:center;padding:30px;">אין מספיק נתונים לפילוח צולב</div>`;
+            }
+        }
+
+        function closeCrosstab(){
+            crosstabCharts.forEach(ch=>{ try{ch.destroy();}catch(e){} });
+            crosstabCharts=[];
+            document.getElementById('crosstab-overlay').classList.remove('visible');
+            crosstabOpen=false;
+            if(IS_OPERATOR) broadcastCrosstab();   // משדר סגירה להקרנה
+        }
+
+        /* ===== PROJECTION: listen for commands via localStorage ===== */
+        if (IS_PROJECTION) {
+            window.addEventListener('storage', function(e) {
+                if (e.key === 'zxc_bubble' && e.newValue) {
+                    try {
+                        const p = JSON.parse(e.newValue);
+                        createLiveVisualBubble(p.phone, p.choice);
+                    } catch(err){}
+                }
+                if (e.key === 'zxc_video' && e.newValue) {
+                    // שאלת וידאו: ההקרנה מנגנת את הסרטון על כל המסך (מושתק), ומחכה ל-zxc_question/zxc_video_end
+                    try {
+                        const payload = JSON.parse(e.newValue);
+                        currentQ = payload.q; qIndex = payload.index;
+                        if (payload.total) { questions = questions.length ? questions : []; questions.length = payload.total; }
+                        document.getElementById('results-overlay').classList.remove('visible');
+                        document.getElementById('detail-overlay').classList.remove('visible');
+                        if (crosstabOpen) closeCrosstab();
+                        if (liveScoreOpen) closeLiveScore();
+                        hideVoterTicker();
+                        pageState = 'video';
+                        showVideoIntro(currentQ);
+                    } catch(err){}
+                }
+                if (e.key === 'zxc_video_end' && e.newValue) {
+                    hideVideoIntro();   // הסרטון הסתיים — zxc_question שיגיע מיד ירנדר את השאלה
+                }
+                if (e.key === 'zxc_vid_ctrl' && e.newValue) {
+                    // פקודות פס-הבקרה של המפעיל — ההקרנה (המנגן היחיד) מבצעת
+                    try {
+                        const p = JSON.parse(e.newValue);
+                        const v = document.getElementById('video-intro-el');
+                        if (!v || pageState !== 'video') return;
+                        if (p.action === 'play')       { v.play().catch(()=>{}); }
+                        else if (p.action === 'pause') { v.pause(); }
+                        else if (p.action === 'seek')  { try { v.currentTime = p.time; } catch(_){} if (p.playing) v.play().catch(()=>{}); else v.pause(); }
+                    } catch(err){}
+                }
+                if (e.key === 'zxc_question' && e.newValue) {
+                    try {
+                        const payload = JSON.parse(e.newValue);
+                        questions = questions.length ? questions : [];
+                        currentQ = payload.q; qIndex = payload.index;
+                        if (payload.total) questions.length = payload.total; // כדי שמונה ההתקדמות יציג "מתוך N"
+                        hideVideoIntro();   // אם עדיין מוצג וידאו — מסתירים לפני הצגת השאלה
+                        document.getElementById('results-overlay').classList.remove('visible');
+                        document.getElementById('detail-overlay').classList.remove('visible');
+                        if (crosstabOpen) closeCrosstab();   // שאלה חדשה — סוגר פילוח צולב אם נשאר פתוח בהקרנה
+                        _lastResultsSig = null;   // שאלה חדשה — מאפסים כדי שהתוצאה הבאה תרונדר
+                        if (currentChart) { currentChart.destroy(); currentChart = null; }
+                        chartMode = 'pie'; lastReveal = null;
+                        if (liveScoreOpen) closeLiveScore();   // סוגר שכבת דירוג-ביניים גם בהקרנה
+                        pageState = 'live';
+                        resetFast5();                 // איפוס אטומי של רשימת המהירים יחד עם החלפת השאלה (לא תלוי בשידור נפרד)
+                        preloadLocalMedia(currentQ);  // פותר מדיה מקומית מיד גם בהקרנה — פחות latency
+                        renderQuestion(currentQ, false);
+                    } catch(err){}
+                }
+                if (e.key === 'zxc_results' && e.newValue) {
+                    try {
+                        const payload = JSON.parse(e.newValue);
+                        // דילוג על שידור זהה (למשל zxc_ready שמשודר פעמיים) — מרנדרים פעם אחת ונשארים יציבים (כמו poll-screen)
+                        const sig = String(payload.q ? payload.q.id : qIndex)+'|'+(payload.data?payload.data.length:0)+'|'+(payload.reveal!=null?payload.reveal:'')+'|'+(payload.chartMode||'');
+                        if (sig === _lastResultsSig && pageState === 'results') return;
+                        _lastResultsSig = sig;
+                        allAnswers = payload.data;
+                        if (payload.chartMode) chartMode = payload.chartMode; // מיישרים מצב תרשים לפי המפעיל לפני הרינדור — רינדור יחיד ויציב
+                        ['pie','pie-full','bar','bar-h'].forEach(m=>document.getElementById('btn-'+m)?.classList.remove('active'));
+                        document.getElementById('btn-'+chartMode)?.classList.add('active');
+                        if (payload.q) { currentQ = payload.q; renderQuestion(payload.q, payload.reveal != null); }
+                        buildResultsUI(payload.data, payload.reveal);
+                        pageState = 'results';
+                    } catch(err){}
+                }
+                if (e.key === 'zxc_chartmode' && e.newValue) {
+                    try {
+                        const payload = JSON.parse(e.newValue);
+                        // המפעיל שינה מצב תרשים — ההקרנה בונה מחדש באותו מצב
+                        if (pageState === 'results' || pageState === 'detail') applyChartMode(payload.mode);
+                        else chartMode = payload.mode;
+                    } catch(err){}
+                }
+                if (e.key === 'zxc_detail' && e.newValue) {
+                    try {
+                        const payload = JSON.parse(e.newValue);
+                        allAnswers = payload.data;
+                        showDetailList();
+                    } catch(err){}
+                }
+                if (e.key === 'zxc_results_close' && e.newValue) {
+                    document.getElementById('results-overlay').classList.remove('visible');
+                    _lastResultsSig = null;   // חזרה להצבעה — התוצאה הבאה תרונדר מחדש
+                    if (currentChart) { currentChart.destroy(); currentChart = null; }
+                    pageState = 'live';
+                }
+                if (e.key === 'zxc_detail_close' && e.newValue) {
+                    document.getElementById('detail-overlay').classList.remove('visible');
+                    pageState = 'results';
+                }
+                if (e.key === 'zxc_ticker' && e.newValue) {
+                    try {
+                        const payload = JSON.parse(e.newValue);
+                        if (payload.show) { showVoterTicker(payload.data); }
+                        else { hideVoterTicker(); }
+                    } catch(err){}
+                }
+                if (e.key === 'zxc_fast5' && e.newValue) {
+                    try {
+                        const payload = JSON.parse(e.newValue);
+                        fast5 = payload.list || [];
+                        renderFast5();
+                    } catch(err){}
+                }
+                if (e.key === 'zxc_countdown' && e.newValue) {
+                    try {
+                        const payload = JSON.parse(e.newValue);
+                        if (payload.stop) { stopQuestionCountdown(); }
+                        // ההקרנה מציגה את אותה ספירה מהחותמות המשודרות (ללא onEnd — החשיפה נעשית רק במפעיל)
+                        else if (payload.startTs && payload.endTs) { beginQuestionCountdown(payload.startTs, payload.endTs, null); }
+                    } catch(err){}
+                }
+                if (e.key === 'zxc_livescore' && e.newValue) {
+                    try {
+                        const payload = JSON.parse(e.newValue);
+                        renderLiveScore(payload.rows || []);
+                    } catch(err){}
+                }
+                if (e.key === 'zxc_livescore_close' && e.newValue) {
+                    closeLiveScore();
+                }
+                if (e.key === 'zxc_navigate' && e.newValue) {
+                    try {
+                        const payload = JSON.parse(e.newValue);
+                        window.location.href = payload.url;
+                    } catch(err){}
+                }
+                if (e.key === 'zxc_crosstab' && e.newValue) {
+                    // ההקרנה פותחת/סוגרת ומרנדרת את אותו פילוח צולב מהנתונים המשודרים (בלי שאילתות משלה)
+                    try {
+                        const p = JSON.parse(e.newValue);
+                        if (p.open && p.data) {
+                            if (typeof p.activeSegIdx === 'number') crosstabSegIdx = p.activeSegIdx;
+                            openCrosstab(p.data);
+                        } else {
+                            closeCrosstab();
+                        }
+                    } catch(err){}
+                }
+            });
+        }
+
+        /* ===== DETAIL LIST ===== */
+        function showDetailList() {
+            const inner=document.getElementById('detail-inner');
+            const scroll=document.getElementById('detail-scroll');
+            inner.innerHTML='';
+            const badgeBg={1:'linear-gradient(145deg,#ff6b7a,#c0392b)',2:'linear-gradient(145deg,#74b9ff,#1a6fc4)',3:'linear-gradient(145deg,#55efc4,#00b894)',4:'linear-gradient(145deg,#ffeaa7,#fdcb6e)',5:'linear-gradient(145deg,#a29bfe,#6c5ce7)',6:'linear-gradient(145deg,#fd79a8,#d63031)'};
+            const badgeColor={1:'#fff',2:'#fff',3:'#003d2e',4:'#5c3a00',5:'#fff',6:'#fff'};
+
+            // sort by vote time (answered_at) — allAnswers already in that order
+            const sorted=[...allAnswers]; // preserves answered_at asc order
+
+            function buildRows(arr){
+                return arr.map(r=>{
+                    const c=parseInt(r.answer_chosen);
+                    const phone=nameFor(r.phone_number);
+                    return '<div class="detail-row"><div class="detail-badge" style="background:'+(badgeBg[c]||'rgba(255,255,255,0.2)')+';color:'+(badgeColor[c]||'#fff')+'">'+( c||'?')+'</div><div class="detail-phone">'+phone+'</div></div>';
+                }).join('');
+            }
+            const rowsHTML=buildRows(sorted);
+            if(sorted.length>8){
+                inner.innerHTML=rowsHTML+rowsHTML;
+                scroll.classList.add('marquee-mode');
+                inner.style.animationDuration=(sorted.length*2.2)+'s';
+            } else {
+                inner.innerHTML=rowsHTML;
+                scroll.classList.remove('marquee-mode');
+                inner.style.animationDuration='';
+            }
+            document.getElementById('detail-overlay').classList.add('visible');
+            pageState='detail';
+        }
+
+        /* ===== KEYBOARD HANDLER ===== */
+        /* Enter/Escape במפעיל: הקשה שנייה בזמן שהראשונה עוד ממתינה לשרת, או מקש מוחזק (repeat), הייתה מבצעת
+           שני שלבים — למשל פותחת שאלה וסוגרת אותה מיד, וההקרנה נשארת על שאלה חיה. נועלים עד סוף הטיפול (לכל היותר 5 שניות). */
+        let keyBusyUntil = 0;
+        window.addEventListener('keydown', async function(event) {
+            if (!IS_PROJECTION && (event.key === 'Enter' || event.key === 'Escape')) {
+                if (event.repeat || Date.now() < keyBusyUntil) { event.preventDefault(); return; }
+                keyBusyUntil = Date.now() + 5000;
+                try { await handleGameKey(event); } finally { keyBusyUntil = 0; }
+                return;
+            }
+            return handleGameKey(event);
+        });
+        async function handleGameKey(event) {
+            // Projection window: forward ONLY the app's keys to the operator (avoids forwarding native-default keys)
+            if (IS_PROJECTION) {
+                const allowed = ['Enter','Escape','0','1','2','m','M','צ'];
+                if (allowed.indexOf(event.key) !== -1) {
+                    event.preventDefault();
+                    localStorage.setItem('zxc_keypress', JSON.stringify({ ts: Date.now(), key: event.key }));
+                }
+                return;
+            }
+
+            TensionMusic.resume();   // כל הקשה משחררת את מנוע השמע (מדיניות autoplay)
+
+            /* ── VIDEO state — בזמן שהסרטון מתנגן: Enter מדלג ופותח את השאלה; שאר המקשים מושבתים ── */
+            if (pageState === 'video') {
+                if (event.key === 'Enter') { event.preventDefault(); await startQuestionAfterVideo(); }
+                return;
+            }
+
+            /* ── השתקת/הפעלת מוזיקת המתח (m / צ) ── */
+            if (event.key === 'm' || event.key === 'M' || event.key === 'צ') {
+                const muted = TensionMusic.toggleMute();
+                const hud = document.getElementById('hud-text');
+                if (hud) hud.innerText = muted ? '🔇 מוזיקה מושתקת (m להפעלה)' : '🔊 מוזיקה פעילה (m להשתקה)';
+                return;
+            }
+
+            /* ── LIVE TEMPORARY SCORE (toggle '2') ──
+               נפתח רק במצב 'results' — כדי שלא יכסה שאלה/ספירה חיה על ההקרנה (מתעלמים מ-'2' ב-'video'/'live').
+               אם כבר פתוח — מאפשרים סגירה (toggle-close) בכל מצב. */
+            if (event.key === '2') {
+                event.preventDefault();
+                if (liveScoreOpen) {
+                    closeLiveScore();
+                    localStorage.setItem('zxc_livescore_close', JSON.stringify({ ts: Date.now() }));
+                } else if (pageState === 'results') {
+                    await openLiveScoreOperator();   // מחשב מחדש בכל פתיחה + משדר להקרנה
+                }
+                return;
+            }
+
+            /* ── ESC while LIVE SCORE open: only close the overlay, don't disrupt normal ESC ── */
+            if (event.key === 'Escape' && liveScoreOpen) {
+                event.preventDefault();
+                closeLiveScore();
+                localStorage.setItem('zxc_livescore_close', JSON.stringify({ ts: Date.now() }));
+                return;
+            }
+
+            /* ── ESC ── */
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                if (pageState === 'detail') {
+                    // close detail → back to results
+                    document.getElementById('detail-overlay').classList.remove('visible');
+                    pageState = 'results';
+                    localStorage.setItem('zxc_detail_close', JSON.stringify({ ts: Date.now() }));
+                    updateHUD();
+                } else if (pageState === 'results') {
+                    // חזרה לשאלה הפעילה — פותח מחדש את ההצבעה לאותה שאלה
+                    await goToQuestion(qIndex);
+                    updateHUD();
+                } else if (pageState === 'live') {
+                    // back to ASD — broadcast to projection first, then navigate both.
+                    // ההקרנה חייבת לחזור עם mode=projection (אחרת הדף הפנימי ייטען כמפעיל ויפתח חלון הקרנה נוסף)
+                    TensionMusic.stop();
+                    // סוגרים את ההצבעה בטלפון — אחרת הקהל ממשיך להצביע לשאלה שכבר לא על המסך
+                    if (numericGameNum) { try { await closeLiveAnswers(numericGameNum, true); } catch (e) {} }
+                    localStorage.setItem('zxc_navigate', JSON.stringify({ ts: Date.now(), url: 'operator-lobby.html?mode=projection' }));
+                    setTimeout(() => { window.location.href = 'operator-lobby.html'; }, 80);
+                }
+                return;
+            }
+
+            /* ── DETAIL state ── */
+            if (pageState === 'detail') {
+                if (event.key === '1') {
+                    // 1 closes detail → back to results
+                    document.getElementById('detail-overlay').classList.remove('visible');
+                    pageState = 'results';
+                    localStorage.setItem('zxc_detail_close', JSON.stringify({ ts: Date.now() }));
+                    updateHUD();
+                } else if (event.key === 'Enter') {
+                    // Enter מרשימת המצביעים → ממשיך כמו במסך התוצאות (שאלה הבאה / סיום)
+                    event.preventDefault();
+                    document.getElementById('detail-overlay').classList.remove('visible');
+                    broadcast('zxc_detail_close', {});
+                    if (qIndex < questions.length - 1) {
+                        await goToQuestion(qIndex + 1);
+                    } else {
+                        await finishQuiz();
+                    }
+                }
+                // all other keys: do nothing
+                return;
+            }
+
+            /* ── CROSS-TAB (פילוח צולב) toggle '0' — רק בזמן מסך התוצאות ── */
+            if (event.key === '0' && pageState === 'results') {
+                event.preventDefault();
+                await toggleCrosstab();
+                return;
+            }
+
+            /* ── RESULTS state — אין מעבר אוטומטי; רק Enter (המשך) ו-1 (רשימת מצביעים) ── */
+            if (pageState === 'results') {
+                if (event.key === '1') {
+                    showDetailList();
+                    localStorage.setItem('zxc_detail', JSON.stringify({ ts: Date.now(), data: allAnswers }));
+                    updateHUD();
+                    return;
+                }
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    stopResultsCountdown();
+                    if (qIndex < questions.length - 1) {
+                        await goToQuestion(qIndex + 1);           // לשאלה הבאה
+                    } else {
+                        await finishQuiz();                        // סוף החידון → פילוחים / לוח מובילים
+                    }
+                }
+                return;
+            }
+
+            /* ── LIVE state ── */
+            if (pageState === 'live' && event.key === 'Enter') {
+                event.preventDefault();
+                document.getElementById('hud-text').innerText = 'מעבד תשובות...';
+                if (numericGameNum) {
+                    try {
+                        await supabaseClient.from('active_games')
+                            .update({ is_active: false, current_question: null, accept_answers: false })
+                            .eq('game_number', numericGameNum);
+                    } catch(e){}
+                }
+                await fetchAndShowResults();
+                updateHUD();
+            }
+        }
+
+        window.onload = initActiveGamePage;
+
+        /* ===== OPERATOR: ודא שמוזיקת המתח נשמעת בפועל =====
+           השאלה הראשונה מתחילה ב-onload לפני שיש מחווה, כך שה-AudioContext נותר מושהה ושקט.
+           לחלון המפעיל יש מחוות אמת (הקשות/עכבר) — בכל מחווה מחדשים את הקשר, ואם אנחנו במצב שאלה
+           פעילה והמוזיקה עדיין הושהתה/לא רצה, מפעילים אותה מחדש כדי שתישמע. הקרנה לא מנגנת (אין מחווה)
+           ולכן אין ניגון כפול. */
+        if (IS_OPERATOR) {
+            function kickTensionMusic(){
+                TensionMusic.resume();
+                if (pageState === 'live' && currentQ) {
+                    // מפעילים רק אם עוד לא רצה או שהקשר היה מושהה — למניעת ניגון כפול
+                    if (!TensionMusic.isRunning() || TensionMusic.isSuspended()) {
+                        TensionMusic.start((currentQ && currentQ.timer_seconds) || 30);
+                    }
+                }
+            }
+            ['pointerdown','keydown','click','touchstart'].forEach(ev =>
+                window.addEventListener(ev, kickTensionMusic, { passive: true }));
+        }
+
+        /* ===== OPERATOR: listen for keypresses forwarded from projection window ===== */
+        if (IS_OPERATOR) {
+            window.addEventListener('storage', function(e) {
+                if (e.key === 'zxc_keypress' && e.newValue) {
+                    try {
+                        const p = JSON.parse(e.newValue);
+                        // simulate the keydown event
+                        window.dispatchEvent(new KeyboardEvent('keydown', { key: p.key, bubbles: true }));
+                    } catch(err) {}
+                }
+                if (e.key === 'zxc_vid_status' && e.newValue) {
+                    // סטטוס מנגן ההקרנה: מזין את פס הבקרה, מיישר את המוניטור, וגיבוי-סיום לפי הזמן שנותר
+                    try {
+                        const st = JSON.parse(e.newValue);
+                        if (pageState !== 'video') return;
+                        vopGotStatus = true;
+                        clearTimeout(vopNoStatusTimer);
+                        vopUpdate(st);
+                        // יישור רך של המוניטור המקומי: קפיצה רק כשהפער מעל 1.5 שניות; התאמת עצירה/ניגון.
+                        // בלי שינויי מהירות ובלי seek מתמיד — אין ריצוד, והדיליי הקטן במוניטור לא משנה.
+                        const v = document.getElementById('video-intro-el');
+                        if (v && v.getAttribute('src')) {
+                            if (st.dur > 0 && Math.abs(v.currentTime - st.t) > 1.5) { try { v.currentTime = st.t; } catch(_){} }
+                            // טיק ישן שסותר פקודה שזה-עתה נשלחה (למשל "עצור" רגע אחרי שהמשכנו) — מתעלמים
+                            const staleEcho = vopLastCmd && (Date.now() - vopLastCmdAt < 1500) &&
+                                              ((vopLastCmd === 'play' && !st.playing) || (vopLastCmd === 'pause' && st.playing));
+                            if (!staleEcho) {
+                                if (st.playing && v.paused && !v.ended) v.play().catch(()=>{});
+                                else if (!st.playing && !v.paused) v.pause();
+                            }
+                        }
+                        if (st.dur > 0) {
+                            clearTimeout(videoFallbackTimer);
+                            videoFallbackTimer = setTimeout(() => { if (pageState === 'video') startQuestionAfterVideo(); },
+                                Math.max(2, st.dur - st.t + 6) * 1000);
+                        }
+                    } catch(err){}
+                }
+                if (e.key === 'zxc_vid_ended' && e.newValue) {
+                    // הסרטון הסתיים בהקרנה — המפעיל פותח את השאלה
+                    if (pageState === 'video') startQuestionAfterVideo();
+                }
+                if (e.key === 'zxc_vid_error' && e.newValue) {
+                    // ההקרנה לא הצליחה לנגן — לא נתקעים על מסך שחור; ממשיכים לשאלה
+                    if (pageState === 'video') startQuestionAfterVideo();
+                }
+                if (e.key === 'zxc_vid_drive' && e.newValue) {
+                    // ההקרנה עברה ל-iframe של דרייב — גם המפעיל מציג אותו, ומבטל את גיבוי הניגון המקומי
+                    try {
+                        const p = JSON.parse(e.newValue);
+                        if (pageState !== 'video') return;
+                        clearTimeout(vopNoStatusTimer);
+                        driveFallbackUrl = p.url;
+                        showDriveIframe(p.url);
+                        const note = document.getElementById('vop-note'); if (note) note.classList.remove('show');
+                    } catch(err){}
+                }
+                if (e.key === 'zxc_vidfile_ok' && e.newValue) {
+                    // ההקרנה אישרה שקיבלה את קובץ הווידאו — מפסיקים את המשלוחים החוזרים לשאלה הזו
+                    try {
+                        const p = JSON.parse(e.newValue);
+                        if (currentQ && (p.qid == null || p.qid === currentQ.id)) {
+                            vidfileAckedFor = currentQ.id;
+                            vidfileResendTimers.forEach(t => clearTimeout(t));
+                            vidfileResendTimers = [];
+                        }
+                    } catch(err) {}
+                }
+                if (e.key === 'zxc_ready' && e.newValue) {
+                    // ההקרנה נטענה — משדרים מחדש את המצב הנוכחי כדי לכסות מרוץ טעינה
+                    try {
+                        const reveal = currentQ && isScoreable(currentQ.question_type) ? cleanAnswer(currentQ.correct_answer) : null;
+                        if (pageState === 'video' && currentQ) {
+                            broadcast('zxc_video', { q: currentQ, index: qIndex, total: questions.length });
+                            // ההקרנה נטענה ומאזינה כעת — שולחים לה שוב את קובץ הווידאו המקומי (postMessage לא נשמר בתור,
+                            // אז שליחה ראשונית עלולה ללכת לאיבוד לפני שהמאזין קיים; המשלוח החוזר כאן סוגר את המרוץ).
+                            // אם ההקרנה כבר אישרה קבלה (vidfileAckedFor) — מדלגים על המשלוח החוזר כדי לא לשכפל את הקובץ בזיכרון.
+                            if (currentQ.media_url && currentQ.media_url.indexOf('LOCAL:') === 0 && vidfileAckedFor !== currentQ.id) sendLocalVideoToProjection(currentQ.media_url.slice(6));
+                            // ההקרנה שנטענה מחדש תנגן מהתחלה ותציע שיקוף חדש מעצמה — אין צורך בפעולה נוספת
+                        } else if (pageState === 'results' && currentQ) {
+                            broadcast('zxc_results', { data: allAnswers, reveal, q: currentQ, chartMode });
+                            broadcast('zxc_ticker', { show: true, data: allAnswers });
+                        } else if (pageState === 'detail' && currentQ) {
+                            broadcast('zxc_results', { data: allAnswers, reveal, q: currentQ, chartMode });
+                            broadcast('zxc_ticker', { show: true, data: allAnswers });
+                            broadcast('zxc_detail', { data: allAnswers });
+                        } else if (currentQ) {
+                            broadcast('zxc_question', { q: currentQ, index: qIndex, total: questions.length });
+                            broadcast('zxc_fast5', { list: fast5 });
+                            // אם הספירה עדיין רצה — משדרים מחדש את החותמות כדי שההקרנה תסתנכרן ללא drift
+                            if (cdEndTs && Date.now() < cdEndTs) broadcast('zxc_countdown', { startTs: cdStartTs, endTs: cdEndTs });
+                        }
+                        if (liveScoreOpen && lastLiveScoreRows) broadcast('zxc_livescore', { rows: lastLiveScoreRows });
+                        // אם הפילוח הצולב פתוח — משדרים אותו מחדש כדי שטעינה-מחדש של ההקרנה תשחזר אותו
+                        if (crosstabOpen && crosstabData) broadcastCrosstab();
+                    } catch(err) {}
+                }
+            });
+        }
+    </script>
+    <script>
+        Klik.background({ dim: 0.42, info: { game: gameName, code: gameNum },
+            paused: () => document.getElementById('video-intro').classList.contains('visible') });   // בזמן סרטון הרקע עוצר
+        Klik.nextStep(() => {
+            if (pageState === 'video') return { label: 'דלג לשאלה', run: Klik.pressEnter };
+            if (!currentQ) return null;
+            if (pageState === 'live') return { label: 'הצג תוצאות', run: Klik.pressEnter };
+            return { label: qIndex < questions.length - 1 ? 'לשאלה הבאה' : 'להכרזת המנצחים', run: Klik.pressEnter };
+        }, { game: gameName });
+    </script>
+</body>
+</html>

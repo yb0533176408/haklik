@@ -1,0 +1,91 @@
+/* העיצוב הכחול של "הקליק המנצח". נטען אחרי הסגנונות של כל דף, ולכן גובר עליהם. */
+html.klik { background: #030824 !important; }
+html.klik body { background: transparent !important; animation: none !important; }
+html.klik, html.klik body { scrollbar-width: none; }
+html.klik ::-webkit-scrollbar { display: none; }
+html.klik.kw-open, html.klik.kw-open body { overflow: hidden !important; }
+
+#klik-bg { position: fixed; inset: 0; z-index: -2; overflow: hidden; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 40%, #14398f 0%, #081552 50%, #030824 100%); }
+#klik-bg .kb-canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#klik-bg .kb-shade { position: absolute; inset: 0; background: #020620; }
+
+/* כרטיסים אטומים יותר ובלי טשטוש: טשטוש מעל רקע זז מכביד מאוד על המחשב */
+html.klik .instruction-card, html.klik .segment-card, html.klik .results-card, html.klik .detail-card {
+  background: linear-gradient(160deg, rgba(16,40,110,.9), rgba(4,10,42,.94)) !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  border: 2px solid rgba(255,216,103,.55) !important;
+  box-shadow: 0 30px 70px rgba(0,0,20,.6), 0 0 40px rgba(47,123,255,.25) !important; }
+html.klik .header-badge, html.klik .q-progress { background: rgba(4,10,42,.85) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html.klik .user-bubble { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html.klik #arrival-cover { background: radial-gradient(ellipse at 50% 40%, #bfe0ff, #1d4fc4 45%, #030824 100%) !important; }
+html.klik #particles, html.klik #bubbles-container, html.klik #fx { display: none !important; }
+
+/* ---------- מסך הפתיחה ---------- */
+html.klik .kl-lobby { position: relative; width: 100vw; height: 100vh; overflow: hidden; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 1.6vh; background: transparent !important; text-align: center; }
+.kl-logo { display: flex; flex-direction: column; align-items: center; margin-bottom: -1vh; }
+.kl-logo .kl-ink { margin-top: -5vh; }
+html.klik .kl-lobby #welcome-title { margin: 0; font-size: 4.6vh; font-weight: 900; color: #fff; text-shadow: 0 0 2vh #2f7bff, 0 .3vh 1vh #000; }
+.kl-join { display: flex; align-items: stretch; justify-content: center; gap: 1.6vw; }
+.kl-join > div { background: rgba(4,10,42,.88); border: .3vh solid #ffd86799; border-radius: 3vh; padding: 1.2vh 2.4vw;
+  display: flex; flex-direction: column; justify-content: center; font-weight: 900; }
+.kl-join small { font-size: 2.4vh; color: #8cc4ff; font-weight: 700; }
+.kl-join b { font-size: 5.4vh; color: #ffe489; direction: ltr; unicode-bidi: isolate; }
+.kl-join b.rtl { direction: rtl; }
+.kl-go { font-size: 6vh; font-weight: 900; color: #ffe489; opacity: 0; text-shadow: 0 0 3vh #2f7bff; height: 8vh; }
+.kl-lobby.dropped .kl-go { animation: klGo .8s cubic-bezier(.2,1.4,.4,1) forwards; }
+@keyframes klGo { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: scale(1); } }
+html.klik .transition-flash { background: radial-gradient(circle, #eaf5ff 0%, #4d9bff 25%, #123a9e 55%, #030824 100%) !important; }
+
+/* ---------- מסך המנצח ---------- */
+#klik-screen { position: fixed; inset: 0; z-index: 800; overflow: hidden; direction: rtl; color: #fff; background: #030824; font-family: 'Segoe UI', sans-serif; }
+#klik-screen.kw { display: flex; align-items: center; justify-content: center; text-align: center;
+  background: radial-gradient(ellipse at 50% 45%, #1a49b8 0%, #0a1c66 45%, #02041a 100%); animation: kwFade .6s both; }
+.kw-flash { position: absolute; inset: 0; background: #dcecff; pointer-events: none; animation: kwFlash 1s both; }
+.kw-lift { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2.4vh; animation: kwLift 1.1s 5.6s cubic-bezier(.4,0,.2,1) both; }
+@keyframes kwLift { from { transform: translateY(var(--lift, 0px)); } }
+.kw-crown { position: relative; isolation: isolate; }
+.kw-ink { display: block; }
+.kw-rays, .kw-fly { position: absolute; left: 50%; top: 50%; z-index: -1; pointer-events: none; }
+.kw-rays { animation: kwRays 1.4s 3.3s cubic-bezier(.15,.8,.25,1) both, kwDim 1.2s 6.2s forwards; }
+.kw-rays canvas { position: absolute; inset: 0; width: 100%; height: 100%; animation: kwSpin 46s linear infinite; }
+.kw-rays canvas + canvas { animation: kwSpin 31s linear infinite reverse; }
+.kw-fly { margin: -2vh; width: 4vh; height: 4vh; line-height: 4vh; font-size: 2.6vh; color: #fffbe6; text-shadow: 0 0 1.5vh #ffd867; z-index: 1;
+  animation: kwFly 2.2s var(--d) cubic-bezier(.15,.7,.35,1) 2 both; }
+.kw-info div { font-size: 4.4vh; font-weight: 800; line-height: 1.5; text-shadow: 0 .3vh 1vh #000; animation: kwUp .8s var(--d) both; }
+.kw-star { font-size: 4.4vh; font-weight: 900; color: #14213d; background: linear-gradient(180deg, #fff6cf, #ffd867 55%, #d49a1e);
+  border-radius: 99px; padding: 1vh 3.5vw; animation: kwUp .8s var(--d) both; }
+@keyframes kwFade { from { opacity: 0; } }
+@keyframes kwFlash { from { opacity: .9; } to { opacity: 0; } }
+@keyframes kwRays { from { opacity: 0; transform: scale(.1) rotate(-25deg); } }
+@keyframes kwDim { to { opacity: .45; } }
+@keyframes kwSpin { to { transform: rotate(360deg); } }
+@keyframes kwFly { 0% { opacity: 0; transform: translate(0,0) scale(.3); } 18% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(1); } }
+@keyframes kwUp { from { opacity: 0; transform: translateY(4vh); } }
+
+/* ---------- כפתור "הצעד הבא" ---------- */
+#klik-next { position: fixed; left: 18px; bottom: 90px; z-index: 900; display: flex; flex-direction: column; align-items: stretch; gap: 8px; direction: rtl; font-family: 'Segoe UI', sans-serif; }
+#klik-next button { cursor: pointer; font-family: inherit; }
+#klik-next .kn-main { min-width: 220px; padding: 10px 26px 13px; border-radius: 20px; border: 2px solid #fff6cf; color: #14213d;
+  background: linear-gradient(180deg, #fff6cf, #ffd867 55%, #d49a1e); box-shadow: 0 10px 30px rgba(0,0,20,.55); }
+#klik-next .kn-main small { display: block; font-size: 13px; font-weight: 700; opacity: .7; }
+#klik-next .kn-main span { display: block; font-size: 23px; font-weight: 900; }
+#klik-next .kn-main:disabled { filter: grayscale(.8) brightness(.75); cursor: default; }
+#klik-next .kn-side { padding: 7px; border-radius: 12px; border: 1px solid #ffd86788; background: rgba(4,10,42,.9); color: #ffe489; font-size: 14px; font-weight: 700; }
+
+/* ---------- עריכת טקסט התודות ---------- */
+#klik-edit { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; background: rgba(2,6,30,.8); direction: rtl; font-family: 'Segoe UI', sans-serif; color: #fff; }
+.ke-card { width: min(560px, 92vw); max-height: 94vh; overflow: auto; background: #0a1650; border: 2px solid #ffd86799; border-radius: 20px; padding: 22px 26px; text-align: right; }
+.ke-card h2 { margin: 0 0 12px; color: #ffe489; }
+.ke-card label { display: block; font-weight: 700; margin-bottom: 12px; }
+.ke-card input, .ke-card textarea { display: block; box-sizing: border-box; width: 100%; margin-top: 6px; padding: 9px 12px; border-radius: 10px; border: 1px solid #6f8fd8; background: #030824; color: #fff; font: 16px 'Segoe UI', sans-serif; direction: rtl; }
+.ke-card p { font-size: 13px; color: #a9c4ff; margin: 0 0 14px; }
+.ke-row { display: flex; gap: 10px; }
+.ke-row button { flex: 1; padding: 11px; border-radius: 12px; border: 0; font: 800 17px 'Segoe UI', sans-serif; cursor: pointer; }
+#ke-save { background: #ffd867; color: #14213d; }
+#ke-cancel { background: #26386e; color: #fff; }
+
+/* ---------- לוח המובילים ---------- */
+html.klik .slot { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background-color: rgba(8,20,70,.9) !important; }
+html.klik .row { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: rgba(8,20,70,.86); border-color: #ffd86755; }

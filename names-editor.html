@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" class="ka ka-names-editor">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>עריכת שמות - הקליק המנצח</title>
+    <script src="assets/klik-auth.js"></script>
+    <script src="assets/site-common.js"></script>
+    <script>requireLogin();   /* דף למשתמש מחובר בלבד */</script>
+    <link rel="stylesheet" href="assets/vendor/fa.css">
+    <style>
+        :root {
+            --accent: #23a6d5;
+            --glass: rgba(255, 255, 255, 0.1);
+            --bg-gradient: linear-gradient(-45deg, #ee7752, #e73c7e, #23a6d5, #23d5ab);
+        }
+        body {
+            margin: 0; font-family: 'Segoe UI', sans-serif;
+            background: var(--bg-gradient); background-size: 400% 400%; animation: gradient 15s ease infinite;
+            color: white; min-height: 100vh; position: relative;
+        }
+        @keyframes gradient { 0% {background-position: 0% 50%;} 50% {background-position: 100% 50%;} 100% {background-position: 0% 50%;} }
+
+        #bubbles-container { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+        .bubble { position: absolute; bottom: -100px; background: rgba(255, 255, 255, 0.1); border-radius: 50%; animation: rise infinite linear; }
+        @keyframes rise { from { transform: translateY(0); opacity: 0.5; } to { transform: translateY(-120vh); opacity: 0; } }
+
+        .wrap { position: relative; z-index: 1; max-width: 760px; margin: 0 auto; padding: 30px 18px 60px; }
+
+        h1 { display: flex; align-items: center; gap: 12px; font-size: 1.6rem; margin: 0 0 6px; }
+        .sub { opacity: 0.75; font-size: 0.95rem; margin-bottom: 22px; }
+
+        .card {
+            background: rgba(0,0,0,0.25); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--glass); border-radius: 20px; padding: 22px; margin-bottom: 18px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+        }
+
+        label { font-size: 0.85rem; opacity: 0.8; display: block; margin-bottom: 6px; }
+        select, input[type=text], input[type=tel] {
+            width: 100%; box-sizing: border-box; padding: 10px 14px; border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.25); background: rgba(0,0,0,0.3); color: white;
+            font-size: 1rem; font-family: inherit; outline: none; transition: border-color 0.2s;
+        }
+        select:focus, input:focus { border-color: rgba(255,255,255,0.6); }
+        select option { color: #222; }
+
+        .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+        .toolbar .search { flex: 1 1 200px; }
+        .count-badge {
+            padding: 6px 14px; border-radius: 50px; background: rgba(255,255,255,0.12);
+            border: 1px solid rgba(255,255,255,0.2); font-size: 0.85rem; white-space: nowrap;
+        }
+
+        .btn {
+            padding: 10px 18px; border-radius: 12px; border: 1px solid var(--glass); font-size: 0.95rem;
+            background: var(--glass); color: white; cursor: pointer; transition: 0.3s; font-family: inherit;
+            display: inline-flex; align-items: center; gap: 8px; text-decoration: none;
+        }
+        .btn:hover { background: white; color: #e73c7e; }
+        .btn-save { background: rgba(35, 213, 171, 0.35); border-color: rgba(35, 213, 171, 0.5); font-weight: bold; }
+        .btn-save:hover { background: #23d5ab; color: #063; }
+        .btn[disabled] { opacity: 0.45; cursor: default; }
+        .btn[disabled]:hover { background: var(--glass); color: white; }
+
+        .rows-head, .name-row {
+            display: grid; grid-template-columns: 34px 1fr 1.4fr 40px; gap: 10px; align-items: center;
+        }
+        .rows-head { font-size: 0.8rem; opacity: 0.65; padding: 0 4px 8px; }
+        .name-row { padding: 5px 4px; border-radius: 12px; }
+        .name-row:hover { background: rgba(255,255,255,0.06); }
+        .row-idx { text-align: center; font-size: 0.8rem; opacity: 0.55; }
+        .row-del {
+            width: 34px; height: 34px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.15);
+            background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.7); cursor: pointer; transition: 0.25s;
+        }
+        .row-del:hover { background: rgba(255, 82, 82, 0.4); color: #ffcdd2; border-color: rgba(255,82,82,0.5); }
+        input.bad { border-color: rgba(255, 82, 82, 0.8); background: rgba(255, 82, 82, 0.12); }
+
+        #rows { max-height: 55vh; overflow-y: auto; }
+        #rows::-webkit-scrollbar { width: 6px; }
+        #rows::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.25); border-radius: 4px; }
+
+        .empty-note { text-align: center; opacity: 0.65; padding: 26px 0; }
+
+        #toast {
+            position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(80px);
+            background: rgba(0,0,0,0.75); border: 1px solid rgba(255,255,255,0.25); backdrop-filter: blur(10px);
+            padding: 12px 26px; border-radius: 50px; font-weight: bold; z-index: 100;
+            transition: transform 0.35s ease; pointer-events: none;
+        }
+        #toast.show { transform: translateX(-50%) translateY(0); }
+        .footer-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; margin-top: 16px; }
+    </style>
+    <link rel="stylesheet" href="assets/klik-admin.css">
+</head>
+<body>
+    <div id="bubbles-container"></div>
+
+    <div class="wrap">
+        <h1><i class="fas fa-address-book"></i> עריכת שמות משתתפים</h1>
+        <div class="sub">כל המספרים שהוגדר להם שם במערכת — ניתן לערוך, להוסיף ולמחוק. השמות מוצגים במסכי המשחק במקום מספר הטלפון.</div>
+
+        <div class="card">
+            <label for="game-select"><i class="fas fa-gamepad"></i> משחק</label>
+            <select id="game-select" onchange="onGamePicked(this.value)"></select>
+        </div>
+
+        <div class="card">
+            <div class="toolbar">
+                <input type="text" id="search" class="search" placeholder="🔍 חיפוש לפי מספר או שם..." oninput="renderRows()">
+                <span class="count-badge" id="count-badge">0 שמות</span>
+                <button class="btn" onclick="addRow()"><i class="fas fa-user-plus"></i> הוספה</button>
+            </div>
+            <div class="rows-head"><span></span><span>מספר טלפון</span><span>שם</span><span></span></div>
+            <div id="rows"></div>
+            <div class="footer-actions">
+                <a class="btn" href="create-game.html"><i class="fas fa-arrow-right"></i> חזרה לניהול המשחק</a>
+                <button class="btn btn-save" id="save-btn" onclick="saveAll()"><i class="fas fa-save"></i> שמירת השינויים</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast"></div>
+
+    <script>
+    createBubbles();
+
+    /* ===== מצב הדף =====
+       הרשימות נשמרות ב-localStorage תחת 'names:<שם משחק>' כמפה של וריאנטים (עם/בלי 0 מוביל, עם/בלי 972) → שם.
+       בעריכה מציגים כל אדם פעם אחת (בצורה הקנונית עם 0 מוביל), ובשמירה בונים מחדש את כל הווריאנטים. */
+    let currentGame = '';
+    let rows = [];        // [{phone, name}] — phone בצורה הקנונית לתצוגה
+    let dirty = false;
+
+    function normalizePhone(v) { return String(v == null ? '' : v).replace(/\D/g, ''); }
+
+    /* צורה קנונית לתצוגה: בלי קידומת 972, עם 0 מוביל בודד */
+    function canonPhone(raw) {
+        let d = normalizePhone(raw);
+        if (!d) return '';
+        d = d.replace(/^972/, '');
+        if (d[0] !== '0') d = '0' + d;
+        return d;
+    }
+
+    /* זהה ל-addNameEntry ב-create-game: כל שורה נשמרת בכל הווריאנטים כדי שההתאמה במסכי המשחק תמיד תצליח */
+    function addNameEntry(map, phoneRaw, name) {
+        const digits = normalizePhone(phoneRaw);
+        if (!digits || !name) return false;
+        map[digits] = name;
+        let local = digits.replace(/^972/, '');
+        if (local && local[0] !== '0') local = '0' + local;
+        if (local) map[local] = name;
+        const noZero = local.replace(/^0/, '');
+        if (noZero) map[noZero] = name;
+        return true;
+    }
+
+    /* ===== בחירת משחק ===== */
+    function listGames() {
+        const games = new Set();
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.indexOf('names:') === 0) games.add(k.slice(6));
+        }
+        const cur = new URLSearchParams(location.search).get('game')
+                 || sessionStorage.getItem('current_game_name')
+                 || localStorage.getItem('current_game_name');
+        if (cur) games.add(cur);
+        return { games: [...games].sort((a, b) => a.localeCompare(b, 'he')), cur };
+    }
+
+    function initGameSelect() {
+        const { games, cur } = listGames();
+        const sel = document.getElementById('game-select');
+        sel.innerHTML = '';
+        if (!games.length) {
+            sel.innerHTML = '<option value="">— לא נמצאו משחקים עם רשימת שמות —</option>';
+            renderRows();
+            return;
+        }
+        games.forEach(g => {
+            const o = document.createElement('option');
+            o.value = g; o.innerText = g;
+            sel.appendChild(o);
+        });
+        const pick = (cur && games.indexOf(cur) !== -1) ? cur : games[0];
+        sel.value = pick;
+        loadGame(pick);
+    }
+
+    function onGamePicked(g) {
+        if (dirty && !confirm('יש שינויים שלא נשמרו — לעבור למשחק אחר בלי לשמור?')) {
+            document.getElementById('game-select').value = currentGame;
+            return;
+        }
+        loadGame(g);
+    }
+
+    function loadGame(g) {
+        currentGame = g;
+        rows = [];
+        dirty = false;
+        if (g) {
+            let map = {};
+            try { map = JSON.parse(localStorage.getItem('names:' + g) || '{}') || {}; } catch (e) { map = {}; }
+            // איחוד הווריאנטים: כל צורה קנונית מופיעה פעם אחת (הערך האחרון במפה גובר)
+            const byCanon = {};
+            Object.keys(map).forEach(k => {
+                const c = canonPhone(k);
+                if (c && map[k]) byCanon[c] = map[k];
+            });
+            rows = Object.keys(byCanon).sort().map(p => ({ phone: p, name: byCanon[p] }));
+        }
+        document.getElementById('search').value = '';
+        renderRows();
+    }
+
+    /* ===== טבלת השורות ===== */
+    function renderRows() {
+        const host = document.getElementById('rows');
+        const q = document.getElementById('search').value.trim();
+        host.innerHTML = '';
+        let shown = 0;
+        rows.forEach((r, i) => {
+            if (q && r.phone.indexOf(q) === -1 && (r.name || '').indexOf(q) === -1) return;
+            shown++;
+            const div = document.createElement('div');
+            div.className = 'name-row';
+            div.innerHTML =
+                '<span class="row-idx">' + (i + 1) + '</span>' +
+                '<input type="tel" value="" data-i="' + i + '" data-f="phone" placeholder="05X-XXXXXXX">' +
+                '<input type="text" value="" data-i="' + i + '" data-f="name" placeholder="שם לתצוגה">' +
+                '<button class="row-del" title="מחיקה" onclick="delRow(' + i + ')"><i class="fas fa-trash-alt"></i></button>';
+            // ערכים דרך property (לא דרך ה-HTML) — כדי ששמות/מספרים עם תווים מיוחדים לא ישברו את התבנית
+            const inputs = div.querySelectorAll('input');
+            inputs[0].value = r.phone;
+            inputs[1].value = r.name;
+            inputs.forEach(inp => inp.addEventListener('input', onCellEdit));
+            host.appendChild(div);
+        });
+        if (!rows.length) host.innerHTML = '<div class="empty-note">אין עדיין שמות למשחק הזה — לחצו "הוספה" או העלו קובץ שמות בדף ניהול המשחק.</div>';
+        else if (!shown) host.innerHTML = '<div class="empty-note">אין תוצאות לחיפוש.</div>';
+        document.getElementById('count-badge').innerText = rows.length + ' שמות';
+    }
+
+    function onCellEdit(e) {
+        const i = parseInt(e.target.dataset.i), f = e.target.dataset.f;
+        if (!rows[i]) return;
+        rows[i][f] = e.target.value;
+        dirty = true;
+        if (f === 'phone') e.target.classList.toggle('bad', !normalizePhone(e.target.value));
+    }
+
+    function addRow() {
+        rows.unshift({ phone: '', name: '' });
+        dirty = true;
+        document.getElementById('search').value = '';
+        renderRows();
+        const first = document.querySelector('#rows input[type=tel]');
+        if (first) first.focus();
+    }
+
+    function delRow(i) {
+        rows.splice(i, 1);
+        dirty = true;
+        renderRows();
+    }
+
+    /* ===== שמירה ===== */
+    function saveAll() {
+        if (!currentGame) { toast('לא נבחר משחק'); return; }
+        const map = {};
+        let count = 0, skipped = 0;
+        rows.forEach(r => {
+            if (addNameEntry(map, r.phone, (r.name || '').trim())) count++;
+            else if ((r.phone || '').trim() || (r.name || '').trim()) skipped++;   // שורה חלקית — לא נשמרת
+        });
+        localStorage.setItem('names:' + currentGame, JSON.stringify(map));
+        dirty = false;
+        // מנקים שורות ריקות/חלקיות מהתצוגה ומיישרים לפי מה שנשמר בפועל
+        loadGame(currentGame);
+        toast('נשמרו ' + count + ' שמות' + (skipped ? ' (' + skipped + ' שורות חסרות מספר או שם — לא נשמרו)' : ''));
+    }
+
+    let toastTimer = null;
+    function toast(msg) {
+        const t = document.getElementById('toast');
+        t.innerText = msg;
+        t.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => t.classList.remove('show'), 3500);
+    }
+
+    window.addEventListener('beforeunload', function (e) {
+        if (dirty) { e.preventDefault(); e.returnValue = ''; }
+    });
+
+    initGameSelect();
+    // רשת ביטחון: אם בזמן הריצה הראשונה עוד לא היה אחסון זמין (למשל טעינה חריגה) — מנסים שוב ב-load
+    window.addEventListener('load', function(){ if (!currentGame) initGameSelect(); });
+    </script>
+</body>
+</html>
