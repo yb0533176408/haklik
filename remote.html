@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" class="ka ka-remote">
+<head>
+    <meta charset="UTF-8">
+    <link rel="icon" type="image/png" href="assets/klik-logo.png">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>מסך תצוגה במחשב אחר - הקליק המנצח</title>
+    <style>
+        body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 20px;
+               font-family: 'Segoe UI', sans-serif; color: #fff; background: radial-gradient(ellipse at 50% 30%, #14398f 0%, #081552 48%, #030824 100%) fixed; }
+        .card { width: 90%; max-width: 440px; text-align: center; padding: 30px 36px; border-radius: 20px;
+                background: linear-gradient(160deg, rgba(16,40,110,.92), rgba(4,10,42,.95)); border: 1px solid rgba(255,216,103,.45);
+                box-shadow: 0 20px 50px rgba(0,0,20,.55), 0 0 30px rgba(47,123,255,.18); }
+        .card img { width: 84px; height: 84px; }
+        h1 { margin: 8px 0 6px; color: #ffd867; font-size: 1.7rem; }
+        p { margin: 0 0 18px; opacity: .85; line-height: 1.6; }
+        input { width: 100%; box-sizing: border-box; padding: 14px; border-radius: 12px; border: 1px solid #6f8fd8; background: #030824; color: #fff;
+                font: 700 1.8rem 'Segoe UI', sans-serif; text-align: center; letter-spacing: 8px; direction: ltr; }
+        button { width: 100%; margin-top: 14px; padding: 14px; border: 0; border-radius: 999px; cursor: pointer; font: 800 1.1rem 'Segoe UI', sans-serif;
+                 color: #1a1300; background: linear-gradient(#fff3b0, #f5cf5a 55%, #c99a25); }
+        small { display: block; margin-top: 16px; opacity: .7; line-height: 1.5; }
+    </style>
+</head>
+<body>
+    <form class="card" id="f">
+        <img src="assets/klik-logo.png" alt="">
+        <h1>מסך תצוגה במחשב אחר</h1>
+        <p>הקלידו את קוד המשחק שמופיע אצל המפעיל. המחשב הזה יציג את מסך המשחק, וחלון המפעיל ימשיך לנהל אותו.</p>
+        <input id="code" inputmode="numeric" maxlength="9" placeholder="00000" autocomplete="off" required>
+        <button type="submit">פתיחת המסך</button>
+        <small>צריך להתחבר עם אותו חשבון שבו המשחק נוצר. סרטונים מקבצים במחשב של המפעיל לא יוצגו כאן.</small>
+    </form>
+    <script>
+        const input = document.getElementById('code');
+        const given = new URLSearchParams(location.search).get('game');
+        if (given) input.value = given;
+        input.focus();
+        document.getElementById('f').onsubmit = (e) => {
+            e.preventDefault();
+            const code = input.value.replace(/\D/g, '');
+            if (code.length < 3) { input.focus(); return; }
+            location.href = 'projection.html?remote=' + code;
+        };
+    </script>
+</body>
+</html>

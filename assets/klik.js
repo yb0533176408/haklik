@@ -405,7 +405,8 @@
     bar.id = "klik-next";
     bar.innerHTML = `<button type="button" class="kn-main" tabindex="-1"><small>הצעד הבא</small><span></span></button>
       <button type="button" class="kn-side" tabindex="-1" title="עריכת מסך התודות">✎ תודות</button>
-      <button type="button" class="kn-side kn-proj" tabindex="-1" title="פותח מחדש את חלון ההקרנה, על המסך שבו המשחק נמצא עכשיו">🖥 פתח הקרנה</button>`;
+      <button type="button" class="kn-side kn-proj" tabindex="-1" title="פותח מחדש את חלון ההקרנה, על המסך שבו המשחק נמצא עכשיו">🖥 פתח הקרנה</button>
+      <button type="button" class="kn-side kn-remote" tabindex="-1" title="קישור למסך התצוגה במחשב אחר">📡 מסך במחשב אחר</button>`;
     document.body.appendChild(bar);
     // איפה ההקרנה צריכה להיות עכשיו: אם חלון ההקרנה נסגר או נטען מחדש, הוא חוזר לדף הנוכחי ולא ללובי
     // באתר (Cloudflare Pages) הכתובת היא בלי ‎.html (game-live במקום game-live.html) — משלימים, כדי שההקרנה תזהה את הדף
@@ -446,10 +447,49 @@
       main.disabled = true;
       s.run();
     });
-    bar.querySelector(".kn-side:not(.kn-proj)").addEventListener("click", () => editThanks(typeof opts.game === "function" ? opts.game() : opts.game));
+    bar.querySelector(".kn-side:not(.kn-proj):not(.kn-remote)").addEventListener("click", () => editThanks(typeof opts.game === "function" ? opts.game() : opts.game));
+    bar.querySelector(".kn-remote").addEventListener("click", remoteDialog);
     refresh();
     setInterval(refresh, 250);
   }
+  /* ---------- מסך תצוגה במחשב אחר (assets/klik-relay.js) ---------- */
+  function remoteDialog() {
+    if (document.getElementById("klik-edit")) return;
+    let code = "";
+    try { code = sessionStorage.getItem("current_game_number") || localStorage.getItem("current_game_number") || ""; } catch (e) {}
+    const link = "https://haklik.pages.dev/projection?remote=" + code;
+    const box = document.createElement("div");
+    box.id = "klik-edit";
+    box.innerHTML = `<div class="ke-card"><h2>📡 מסך תצוגה במחשב אחר</h2>
+      ${code ? `<p style="font-size:15px;color:#fff">במחשב השני פותחים בדפדפן את הקישור, ומתחברים עם החשבון הזה:</p>
+      <label>הקישור<input id="ke-link" readonly dir="ltr" style="direction:ltr;text-align:left"></label>
+      <p>או נכנסים ל-<b dir="ltr">haklik.pages.dev/remote</b> ומקלידים את קוד המשחק: <b style="font-size:18px;color:#ffe489">${esc(code)}</b></p>
+      <p id="ke-status"></p>
+      <p>חלון המפעיל הזה ממשיך לנהל את המשחק. סרטונים מקבצים במחשב הזה לא יוצגו במחשב השני (סרטונים מגוגל דרייב כן).</p>
+      <div class="ke-row"><button type="button" id="ke-save">העתק קישור</button><button type="button" id="ke-cancel">סגור</button></div>`
+      : `<p style="font-size:15px;color:#fff">עדיין אין קוד משחק. פותחים את המשחק מהלובי, ואז הקישור יופיע כאן.</p>
+      <div class="ke-row"><button type="button" id="ke-cancel">סגור</button></div>`}</div>`;
+    document.body.appendChild(box);
+    box.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") close(); });
+    let tick = null;
+    const close = () => { clearInterval(tick); box.remove(); };
+    box.querySelector("#ke-cancel").onclick = close;
+    if (!code) return;
+    const input = box.querySelector("#ke-link"), status = box.querySelector("#ke-status");
+    input.value = link;
+    input.addEventListener("focus", () => input.select());
+    box.querySelector("#ke-save").onclick = () => {
+      const done = () => { box.querySelector("#ke-save").textContent = "✓ הועתק"; };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, () => { input.select(); document.execCommand("copy"); done(); });
+      else { input.select(); document.execCommand("copy"); done(); }
+    };
+    const show = () => {
+      const on = window.KlikRelay && KlikRelay.op && KlikRelay.op.connected();
+      status.innerHTML = on ? '<b style="color:#5ee08a">● מסך במחשב אחר מחובר</b>' : '<span style="color:#a9c4ff">○ עוד לא התחבר מסך במחשב אחר</span>';
+    };
+    show(); tick = setInterval(show, 1000);
+  }
+
   const pressEnter = () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
 
   // מספר הקו מופיע בכמה מסכים: מקור אחד בלבד (BRAND.phone)

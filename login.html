@@ -233,7 +233,10 @@
                 } else {
                     KlikAuth.set(user.token, user.id_number, user.user_name);
                     showToast("התחברת בהצלחה! שלום " + user.user_name, true);
-                    setTimeout(() => window.location.href = 'dashboard.html', 1500);
+                    // ?next= (למשל מסך תצוגה במחשב אחר): חוזרים לדף שביקש התחברות. רק דף של האתר עצמו
+                    const next = new URLSearchParams(location.search).get('next') || '';
+                    const back = /^[\w-]+(\.html)?(\?[\w=&%.-]*)?$/.test(next) ? next : 'dashboard.html';
+                    setTimeout(() => window.location.href = back, 1500);
                 }
             } catch (err) {
                 showToast("שגיאה בתקשורת עם השרת", false);

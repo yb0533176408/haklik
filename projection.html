@@ -23,16 +23,65 @@
 </head>
 <body>
     <iframe id="screen" src="about:blank" allow="fullscreen; autoplay" allowfullscreen></iframe>
+    <div id="remote-msg" hidden></div>
+    <div id="remote-dot" hidden title="החיבור למחשב המפעיל"></div>
+    <style>
+        #remote-msg{position:fixed;inset:0;z-index:2147483001;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+            background:radial-gradient(ellipse at 50% 35%,#14398f 0%,#081552 50%,#030824 100%);color:#fff;font-family:'Segoe UI',sans-serif;direction:rtl;text-align:center;padding:24px;}
+        #remote-msg[hidden],#remote-dot[hidden]{display:none;}
+        #remote-msg h1{margin:0;font-size:clamp(1.6rem,4vw,3rem);color:#ffd867;}
+        #remote-msg p{margin:0;font-size:clamp(1rem,2vw,1.4rem);opacity:.9;max-width:760px;line-height:1.6;}
+        #remote-msg a{display:inline-block;margin-top:6px;padding:12px 28px;border-radius:999px;background:linear-gradient(#fff3b0,#f5cf5a 55%,#c99a25);color:#1a1300;font-weight:700;text-decoration:none;}
+        /* נקודה קטנה בפינה: אדומה כשאין חיבור לשרת */
+        #remote-dot{position:fixed;top:10px;left:10px;z-index:2147483000;width:12px;height:12px;border-radius:50%;background:#e74c3c;box-shadow:0 0 8px #e74c3c;}
+    </style>
+    <script src="assets/klik-db.js"></script>
+    <script src="assets/klik-auth.js"></script>
+    <script src="assets/klik-relay.js"></script>
     <script>
         /* הדף שהמפעיל נמצא בו עכשיו (המפעיל מעדכן כל 10 שניות). כך חלון הקרנה שנסגר/נטען מחדש באמצע
-           המשחק חוזר לשאלה הנוכחית ולא נתקע בלובי. בלי עדכון טרי — מתחילים מהלובי כרגיל. */
+           המשחק חוזר לשאלה הנוכחית ולא נתקע בלובי. בלי עדכון טרי — מתחילים מהלובי כרגיל.
+           במסך מרוחק (?remote=<קוד>) העדכון מגיע מהמפעיל עצמו, ולא בודקים גיל: השעון של מחשב אחר יכול להיות שונה. */
         (function(){
-            let url = 'operator-lobby.html?mode=projection';
-            try{
-                const p = JSON.parse(localStorage.getItem('klik_proj_page') || 'null');
-                if (p && Date.now() - p.ts < 60000 && /^(operator-lobby|poll-screen|game-live|leaderboard)(\.html)?\?[^:]*mode=projection$/.test(p.url)) url = p.url;
-            }catch(e){}
-            document.getElementById('screen').src = url;
+            const ifr = document.getElementById('screen');
+            function startUrl(anyAge){
+                let url = 'operator-lobby.html?mode=projection';
+                try{
+                    const p = JSON.parse(localStorage.getItem('klik_proj_page') || 'null');
+                    if (p && (anyAge || Date.now() - p.ts < 60000) && /^(operator-lobby|poll-screen|game-live|leaderboard)(\.html)?\?[^:]*mode=projection$/.test(p.url)) url = p.url;
+                }catch(e){}
+                return url;
+            }
+            const remote = new URLSearchParams(location.search).get('remote');
+            if (remote == null) { ifr.src = startUrl(false); return; }
+
+            /* ---- מסך תצוגה במחשב אחר ---- */
+            const box = document.getElementById('remote-msg'), dot = document.getElementById('remote-dot');
+            const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+            function say(title, text, link){
+                box.innerHTML = '<h1>' + esc(title) + '</h1>' + (text ? '<p>' + esc(text) + '</p>' : '') +
+                    (link ? '<a href="' + esc(link.href) + '">' + esc(link.label) + '</a>' : '');
+                box.hidden = false;
+            }
+            if (!/^\d{3,9}$/.test(remote)) { say('קוד משחק לא תקין', 'פתחו את הקישור שמופיע אצל המפעיל, או הקלידו את הקוד מחדש.', { href:'remote.html', label:'הקלדת קוד' }); return; }
+            const self = 'projection.html?remote=' + remote;
+            say('מתחבר למשחק ' + remote + '…', 'המסך יופיע כשהמחשב של המפעיל יענה. חלון המפעיל צריך להיות פתוח על המשחק.');
+            KlikAuth.verify().then(function(me){
+                if (me === null) {
+                    say('צריך להתחבר', 'מתחברים עם אותו חשבון שבו המשחק נוצר (תעודת הזהות והסיסמה של המפעיל).', { href:'login.html?next=' + encodeURIComponent(self), label:'התחברות' });
+                    return;
+                }
+                KlikRelay.screen(remote, {
+                    ready: function(){ box.hidden = true; ifr.src = startUrl(true); },
+                    alive: function(){ dot.hidden = true; },
+                    offline: function(){ dot.hidden = false; },
+                    error: function(kind){
+                        if (kind === 'not_logged_in') say('צריך להתחבר', 'מתחברים עם אותו חשבון שבו המשחק נוצר.', { href:'login.html?next=' + encodeURIComponent(self), label:'התחברות' });
+                        else if (kind === 'not_owner') say('המשחק ' + remote + ' לא נמצא בחשבון הזה', 'בדקו את הקוד, או התחברו עם החשבון שבו המשחק נוצר.', { href:'remote.html', label:'הקלדת קוד אחר' });
+                        else say('אין חיבור לשרת', 'בודקים את האינטרנט ומנסים שוב.', { href:self, label:'נסו שוב' });
+                    }
+                });
+            });
         })();
     </script>
     <button id="fs-btn" onclick="toggleFS()" title="מסך מלא (נשאר לכל אורך המשחק)">⛶</button>
