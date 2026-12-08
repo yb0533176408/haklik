@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>פילוחים - מסך הצבעה</title>
-    <script src="assets/vendor/supabase.js"></script>
+    <script src="assets/klik-db.js"></script>
     <script src="assets/klik-auth.js"></script>
     <script src="assets/vendor/chart.umd.min.js"></script>
     <link href="assets/vendor/gfonts.css" rel="stylesheet">
@@ -737,7 +737,7 @@
         const remainMs=Math.max(0, cdEndTs-Date.now());
         const newSecs=Math.ceil(remainMs/1000)+extra;
         // מעדכנים את active_games כדי שהטלפוניה תשתמש בתפוגה החדשה (אחרת מנתקים מצביעים בטלפון אחרי הארכה)
-        try{ sb.from("active_games").update({ q_expires_at: new Date(Date.now()+newSecs*1000).toISOString(), q_timer: newSecs, accept_answers: true }).eq("game_number", numericGameNum); }catch(e){}
+        try{ sb.from("active_games").update({ q_expires_at: new Date(Date.now()+newSecs*1000).toISOString(), q_timer: newSecs, accept_answers: true }).eq("game_number", numericGameNum).then(()=>{},()=>{}); }catch(e){}
         const el=document.getElementById('seg-countdown');
         if(el) el.innerText=newSecs;
         let left=newSecs;

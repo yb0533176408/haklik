@@ -1,21 +1,18 @@
 /* הקליק המנצח — התחברות בצד השרת.
-   נטען בכל דף מיד אחרי assets/vendor/supabase.js.
-   - שומר את אסימון ההתחברות (שהשרת נותן בכניסה/בהרשמה) ב-localStorage.
-   - עוטף את supabase.createClient כך שכל בקשה למסד נושאת את האסימון בכותרת x-klik-token.
-     השרת מזהה את המשתמש לפי האסימון בלבד (klik_uid), ולא לפי ת.ז. ששמורה בדפדפן. */
+   נטען בכל דף מיד אחרי assets/klik-db.js.
+   - שומר את אסימון ההתחברות (שהשרת נותן בכניסה/בהרשמה) ב-localStorage; klik-db.js שולח אותו בכל בקשה.
+     השרת מזהה את המשתמש לפי האסימון בלבד, ולא לפי ת.ז. ששמורה בדפדפן. */
 (function () {
-  var URL = 'https://lpvmlngykdjxtmtngxes.supabase.co';
-  var KEY = 'sb_publishable_a6LtvIii9oUxELsUWqk_gw_LjWRhcwL';
   var TOKEN = 'klik_token';
 
   function get(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
 
+  /* מחזיר את תוצאת הפונקציה עצמה; תקלה (רשת/שרת) = Promise שנדחה */
   function rpc(name, body) {
-    var h = { 'apikey': KEY, 'Content-Type': 'application/json' };
-    var t = get(TOKEN);
-    if (t) h['x-klik-token'] = t;
-    return fetch(URL + '/rest/v1/rpc/' + name, { method: 'POST', headers: h, body: JSON.stringify(body || {}) })
-      .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)); });
+    return window.supabase.createClient().rpc(name, body || {}).then(function (r) {
+      if (r.error) throw new Error(r.error.message || 'rpc error');
+      return r.data;
+    });
   }
 
   var KlikAuth = {
@@ -73,27 +70,4 @@
     }
   };
   window.KlikAuth = KlikAuth;
-
-  // כל חיבור למסד נושא את האסימון (נקרא מחדש בכל בקשה, כך שכניסה/יציאה תופסות מיד)
-  var sb = window.supabase;
-  if (sb && sb.createClient && !sb.__klikWrapped) {
-    var orig = sb.createClient;
-    sb.createClient = function (url, key, opts) {
-      opts = opts || {};
-      opts.global = opts.global || {};
-      var baseFetch = opts.global.fetch || function (i, n) { return window.fetch(i, n); };
-      opts.global.fetch = function (input, init) {
-        var t = get(TOKEN);
-        if (t) {
-          init = init || {};
-          var h = new Headers(init.headers || (input && input.headers) || undefined);
-          h.set('x-klik-token', t);
-          init.headers = h;
-        }
-        return baseFetch(input, init);
-      };
-      return orig.call(this, url, key, opts);
-    };
-    sb.__klikWrapped = true;
-  }
 })();
