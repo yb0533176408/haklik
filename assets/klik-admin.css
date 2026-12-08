@@ -6,6 +6,12 @@ html.ka body {
   animation: none !important; color: #fff !important;
 }
 html.ka #bubbles-container, html.ka .bubbles, html.ka .bubble { display: none !important; }
+/* בעמודי הכניסה הגוף היה overflow:hidden (בשביל הבועות, שכבר מוסתרות), ולכן טופס גבוה מהחלון נחתך בלי פס גלילה */
+html.ka-index body, html.ka-login body, html.ka-register body, html.ka-forgot-password body,
+html.ka-new-password body, html.ka-verify-code body {
+  overflow-x: hidden !important; overflow-y: auto !important;
+  box-sizing: border-box; padding-top: 20px; padding-bottom: 20px;
+}
 
 /* כרטיסים ומכולות */
 html.ka .card, html.ka .container, html.ka .dashboard-card, html.ka .modal-card, html.ka .modal-box,
