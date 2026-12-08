@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" class="ka ka-question-bank">
+<head>
+    <meta charset="UTF-8">
+    <link rel="icon" type="image/png" href="assets/klik-logo.png">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>מאגר שאלות - הקליק המנצח</title>
+    <script src="assets/klik-db.js"></script>
+    <script src="assets/klik-auth.js"></script>
+    <script src="assets/site-common.js"></script>
+    <script>requireLogin();   /* דף למשתמש מחובר בלבד */</script>
+    <script src="assets/question-bank.js"></script>
+    <link rel="stylesheet" href="assets/vendor/fa.css">
+    <style>
+        body { margin: 0; font-family: 'Segoe UI', sans-serif; color: #fff; min-height: 100vh; }
+        .wrap { max-width: 980px; margin: 0 auto; padding: 24px 18px 130px; box-sizing: border-box; }
+        header.top { border-radius: 20px; padding: 20px 24px; margin-bottom: 18px; }
+        header.top h1 { margin: 0 0 6px; font-size: 1.8rem; }
+        .sub { color: #cfe0ff; font-size: .98rem; }
+        .sub b { color: #ffe489; }
+
+        .tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+        .chips { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+        .chip {
+            cursor: pointer; border-radius: 999px; padding: 8px 14px; font-weight: 700; font-size: .95rem;
+            background: rgba(16,40,110,.85); border: 1px solid #4e6fc0; color: #fff; user-select: none;
+            display: inline-flex; align-items: center; gap: 7px; transition: .15s;
+        }
+        .chip:hover { border-color: #ffd867; }
+        .chip.on { background: linear-gradient(180deg, #fff6cf, #ffd867 55%, #d49a1e); color: #14213d; border-color: #fff6cf; }
+        .chip .cnt { font-size: .8rem; opacity: .75; font-weight: 600; }
+        #search { flex: 0 1 230px; padding: 9px 12px; border-radius: 10px; font-size: .95rem; box-sizing: border-box; }
+
+        .cat-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 22px 4px 10px; }
+        .cat-head h2 { margin: 0; font-size: 1.3rem; display: flex; align-items: center; gap: 9px; }
+        .sel-all { cursor: pointer; font-size: .9rem; color: #cfe0ff; border: 1px solid #4e6fc0; border-radius: 9px; padding: 6px 11px; background: rgba(3,8,36,.6); }
+        .sel-all:hover { border-color: #ffd867; color: #fff; }
+
+        .q-card { display: flex; gap: 14px; align-items: flex-start; border-radius: 16px; padding: 14px 16px; margin-bottom: 10px; cursor: pointer; transition: .15s; }
+        .q-card.picked { border-color: #ffd867 !important; box-shadow: 0 0 0 2px #ffd867, 0 12px 30px rgba(0,0,20,.5) !important; }
+        .q-card.in-game { opacity: .5; cursor: default; }
+        .q-card input[type=checkbox] { width: 22px; height: 22px; margin-top: 2px; flex-shrink: 0; cursor: pointer; }
+        .q-body { flex: 1; min-width: 0; }
+        .q-text { font-weight: 700; font-size: 1.08rem; margin-bottom: 8px; }
+        .q-ans { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
+        .q-ans span { font-size: .93rem; color: #cfe0ff; padding: 4px 9px; border-radius: 8px; background: rgba(3,8,36,.55); }
+        .q-ans span.ok { color: #0e2a12; background: #7be495; font-weight: 700; }
+        .q-ans span em { display: inline-block; font-style: normal; width: 20px; height: 20px; line-height: 20px; text-align: center; border-radius: 50%; background: rgba(255,255,255,.15); font-size: .78rem; margin-left: 7px; }
+        .q-ans span.ok em { background: rgba(0,0,0,.18); }
+        .tag-in { font-size: .8rem; color: #ffe489; margin-right: 8px; font-weight: 600; }
+
+        .bar {
+            position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+            background: linear-gradient(180deg, rgba(10,24,80,.97), rgba(3,8,36,.99));
+            border-top: 1px solid rgba(255,216,103,.5); box-shadow: 0 -10px 30px rgba(0,0,20,.6);
+        }
+        .bar-in { max-width: 980px; margin: 0 auto; padding: 12px 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; box-sizing: border-box; }
+        #picked-count { font-weight: 800; font-size: 1.05rem; color: #ffe489; min-width: 120px; }
+        .bar label { display: flex; align-items: center; gap: 7px; font-weight: 600; margin: 0; }
+        #timer { width: 70px; padding: 7px; border-radius: 8px; font-size: .95rem; text-align: center; }
+        .bar .spacer { flex: 1; }
+        .btn-save { cursor: pointer; border: none; border-radius: 12px; padding: 12px 22px; font-size: 1.05rem; display: inline-flex; align-items: center; gap: 9px; }
+        .btn-save:disabled { cursor: not-allowed; }
+        .link { color: #cfe0ff; text-decoration: none; font-size: .95rem; }
+        .link:hover { color: #fff; }
+        .clear { cursor: pointer; color: #cfe0ff; font-size: .9rem; text-decoration: underline; }
+
+        .empty { text-align: center; color: #cfe0ff; padding: 40px 10px; }
+        #toast {
+            position: fixed; top: 20px; left: 50%; transform: translateX(-50%); z-index: 10; display: none;
+            background: #0a1650; border: 1px solid #ffd867; border-radius: 14px; padding: 14px 22px; font-weight: 700;
+            box-shadow: 0 12px 30px rgba(0,0,20,.6);
+        }
+        @media (max-width: 640px) { .q-ans { grid-template-columns: 1fr; } #search { flex: 1 1 100%; } }
+    </style>
+    <link rel="stylesheet" href="assets/klik-admin.css">
+</head>
+<body>
+    <div class="wrap">
+        <header class="top">
+            <h1><i class="fas fa-database"></i> מאגר שאלות מוכנות</h1>
+            <div class="sub">בוחרים שאלות ומוסיפים אותן בלחיצה למשחק <b id="game-name">—</b>. אחר כך אפשר לערוך כל שאלה כרגיל.</div>
+        </header>
+
+        <div class="tools">
+            <div class="chips" id="chips"></div>
+            <input type="text" id="search" placeholder="🔍 חיפוש שאלה...">
+        </div>
+
+        <div id="list"></div>
+    </div>
+
+    <div class="bar">
+        <div class="bar-in">
+            <span id="picked-count">לא נבחרו שאלות</span>
+            <span class="clear" id="clear-btn" style="display:none">ניקוי הבחירה</span>
+            <label>זמן לכל שאלה: <input type="number" id="timer" value="30" min="5" max="600"> שניות</label>
+            <span class="spacer"></span>
+            <a href="create-game.html" class="link"><i class="fas fa-arrow-right"></i> חזרה למשחק</a>
+            <button class="btn-save" id="add-btn" disabled><i class="fas fa-plus-circle"></i> הוסף למשחק</button>
+        </div>
+    </div>
+    <div id="toast"></div>
+
+    <script>
+        const supabaseClient = supabase.createClient(SB_URL, SB_KEY);
+        const BANK = window.QUESTION_BANK;
+        const userId = sessionStorage.getItem('user_id_number') || localStorage.getItem('user_id');
+        const gameName = sessionStorage.getItem('current_game_name') || localStorage.getItem('current_game_name');
+
+        const picked = new Set();       // מפתחות השאלות שנבחרו
+        let inGame = new Set();         // נוסחי שאלות שכבר נמצאים במשחק
+        let activeCat = 'all';
+        const byKey = {};
+        BANK.categories.forEach(c => c.questions.forEach(q => byKey[q.key] = q));
+
+        const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+        const norm = s => String(s || '').replace(/\s+/g, ' ').trim();
+
+        function toast(msg, ms) {
+            const t = document.getElementById('toast');
+            t.textContent = msg; t.style.display = 'block';
+            clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = 'none', ms || 2500);
+        }
+
+        function renderChips() {
+            const all = [{ id: 'all', name: 'כל הנושאים', icon: 'fa-th-large', n: BANK.count }]
+                .concat(BANK.categories.map(c => ({ id: c.id, name: c.name, icon: c.icon, n: c.questions.length })));
+            document.getElementById('chips').innerHTML = all.map(c =>
+                `<span class="chip ${c.id === activeCat ? 'on' : ''}" data-cat="${c.id}"><i class="fas ${c.icon}"></i>${esc(c.name)} <span class="cnt">(${c.n})</span></span>`
+            ).join('');
+        }
+
+        function renderList() {
+            const term = norm(document.getElementById('search').value);
+            let html = '';
+            BANK.categories.forEach(cat => {
+                if (activeCat !== 'all' && cat.id !== activeCat) return;
+                const qs = cat.questions.filter(q => !term || q.text.includes(term) || q.answers.some(a => a.includes(term)));
+                if (!qs.length) return;
+                html += `<div class="cat-head"><h2><i class="fas ${cat.icon}"></i> ${esc(cat.name)}</h2>
+                         <span class="sel-all" data-sel="${cat.id}">בחר את כל הנושא</span></div>`;
+                qs.forEach(q => {
+                    const dup = inGame.has(norm(q.text));
+                    const on = picked.has(q.key);
+                    html += `<div class="q-card ${on ? 'picked' : ''} ${dup ? 'in-game' : ''}" data-key="${q.key}">
+                        <input type="checkbox" ${on ? 'checked' : ''} ${dup ? 'disabled' : ''}>
+                        <div class="q-body">
+                            <div class="q-text">${esc(q.text)}${dup ? '<span class="tag-in">✓ כבר במשחק</span>' : ''}</div>
+                            <div class="q-ans">${q.answers.map((a, i) =>
+                                `<span class="${i + 1 === q.correct ? 'ok' : ''}"><em>${i + 1}</em><bdi>${esc(a)}</bdi></span>`).join('')}</div>
+                        </div></div>`;
+                });
+            });
+            document.getElementById('list').innerHTML = html || '<div class="empty">לא נמצאו שאלות מתאימות</div>';
+        }
+
+        function updateBar() {
+            const n = picked.size;
+            document.getElementById('picked-count').textContent = n ? `נבחרו ${n} שאלות` : 'לא נבחרו שאלות';
+            document.getElementById('clear-btn').style.display = n ? '' : 'none';
+            document.getElementById('add-btn').disabled = !n || !gameName;
+        }
+
+        function toggle(key, force) {
+            const q = byKey[key];
+            if (!q || inGame.has(norm(q.text))) return;
+            const on = force === undefined ? !picked.has(key) : force;
+            on ? picked.add(key) : picked.delete(key);
+        }
+
+        document.getElementById('chips').addEventListener('click', e => {
+            const c = e.target.closest('.chip'); if (!c) return;
+            activeCat = c.dataset.cat; renderChips(); renderList();
+        });
+        document.getElementById('search').addEventListener('input', renderList);
+        document.getElementById('list').addEventListener('click', e => {
+            const sel = e.target.closest('.sel-all');
+            if (sel) {
+                const cat = BANK.categories.find(c => c.id === sel.dataset.sel);
+                const free = cat.questions.filter(q => !inGame.has(norm(q.text)));
+                const allOn = free.length && free.every(q => picked.has(q.key));
+                free.forEach(q => toggle(q.key, !allOn));
+                renderList(); updateBar(); return;
+            }
+            const card = e.target.closest('.q-card'); if (!card) return;
+            toggle(card.dataset.key);
+            renderList(); updateBar();
+        });
+        document.getElementById('clear-btn').addEventListener('click', () => { picked.clear(); renderList(); updateBar(); });
+
+        async function loadExisting() {
+            const { data, error } = await supabaseClient.from('game_questions')
+                .select('question_text').eq('game_name', gameName).eq('creator_id', userId);
+            if (error) throw error;
+            inGame = new Set((data || []).map(r => norm(r.question_text)));
+            // שאלה שכבר נוספה לא נשארת בבחירה
+            [...picked].forEach(k => { if (inGame.has(norm(byKey[k].text))) picked.delete(k); });
+        }
+
+        document.getElementById('add-btn').addEventListener('click', async () => {
+            const btn = document.getElementById('add-btn');
+            if (!picked.size || !gameName) return;
+            btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> מוסיף...';
+            try {
+                await loadExisting();     // רענון — אולי נוספו שאלות בחלון אחר
+                const { data: last, error: e1 } = await supabaseClient.from('game_questions')
+                    .select('order_index').eq('game_name', gameName).eq('creator_id', userId)
+                    .order('order_index', { ascending: false, nullsFirst: false }).limit(1);
+                if (e1) throw e1;
+                let next = (last && last.length && last[0].order_index != null) ? Math.floor(last[0].order_index) + 1 : 1;
+                const timer = Math.min(600, Math.max(5, parseInt(document.getElementById('timer').value) || 30));
+
+                // לפי סדר המאגר, לא לפי סדר הלחיצות
+                const keys = BANK.categories.flatMap(c => c.questions.map(q => q.key)).filter(k => picked.has(k));
+                const rows = keys.map(k => {
+                    const q = byKey[k];
+                    const row = {
+                        creator_id: userId, game_name: gameName, question_type: 1, question_text: q.text,
+                        ans1: q.answers[0], ans2: q.answers[1], ans3: q.answers[2] || null, ans4: q.answers[3] || null,
+                        ans5: null, ans6: null, correct_answer: q.correct, timer_seconds: timer, order_index: next++
+                    };
+                    KlikAuth.packAnswers(row);
+                    return row;
+                });
+                if (!rows.length) { toast('השאלות שנבחרו כבר נמצאות במשחק'); renderList(); updateBar(); return; }
+
+                for (let i = 0; i < rows.length; i += 50) {
+                    const { error } = await supabaseClient.from('game_questions').insert(rows.slice(i, i + 50));
+                    if (error) throw error;
+                }
+                picked.clear();
+                await loadExisting().catch(() => {});
+                renderList(); updateBar();
+                toast(`נוספו ${rows.length} שאלות למשחק ✓`, 3500);
+            } catch (err) {
+                alert('שגיאה בהוספת השאלות: ' + (err.message || err));
+            } finally {
+                btn.innerHTML = '<i class="fas fa-plus-circle"></i> הוסף למשחק';
+                updateBar();
+            }
+        });
+
+        (async () => {
+            if (!gameName) {
+                document.getElementById('game-name').textContent = '(לא נבחר משחק)';
+                document.getElementById('list').innerHTML =
+                    '<div class="empty">צריך קודם לבחור משחק. <a href="dashboard.html" class="link"><b>לאזור האישי</b></a></div>';
+                updateBar(); return;
+            }
+            document.getElementById('game-name').textContent = gameName;
+            renderChips(); renderList(); updateBar();
+            try { await loadExisting(); renderList(); updateBar(); }
+            catch (e) { console.warn('טעינת שאלות המשחק נכשלה', e); }
+        })();
+    </script>
+</body>
+</html>

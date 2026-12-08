@@ -58,6 +58,8 @@ html.ka .btn-reset:disabled, html.ka .btn-save:disabled, html.ka .btn[disabled] 
 
 /* בדף ניהול המשחק יש הרבה כפתורי הוספה — זהב לכולם מסנוור, אז הם כחולים */
 html.ka-create-game .sidebar .btn-add { background: linear-gradient(180deg, #2a5bd7, #173a9c) !important; color: #fff !important; border: 1px solid #5d8bff !important; }
+/* מאגר השאלות המוכנות בולט בזהב */
+html.ka-create-game .sidebar .btn-add.btn-bank { background: linear-gradient(180deg, #fff6cf, #ffd867 55%, #d49a1e) !important; color: #14213d !important; border: 1px solid #fff6cf !important; }
 
 /* כפתור משני: כחול */
 html.ka .btn-register, html.ka .btn-edit, html.ka .btn-cancel, html.ka .btn-back, html.ka .back-btn,
