@@ -330,11 +330,6 @@
                 לחצו Enter לפתיחת הווילון ותחילת המשחק
             </div>
             <div class="op-divider"></div>
-            <div class="op-music">
-                <button class="op-music-btn" id="music-mute-btn" onclick="toggleMusicMute()">🔊</button>
-                <span class="op-music-label">מוזיקת רקע</span>
-                <input type="range" class="op-music-volume" id="music-volume" min="0" max="100" value="60" oninput="setMusicVolume(this.value)">
-            </div>
             <div class="op-hints">
                 <div class="op-hint">
                     <div class="op-key">Enter</div>
@@ -375,135 +370,15 @@
                                   : (sessionStorage.getItem('current_game_name') || localStorage.getItem('current_game_name')))
                          || "משחק הטריוויה הגדול";
 
-        /* המוזיקה מוטמעת ישירות כאן כ-base64 כדי שהקובץ הזה יעבוד לבד, בלי תלות בקובץ שמע חיצוני */
-        const BG_MUSIC_DATA_URI = 'assets/bg-music.mp3';
-
-        /* ===== BACKGROUND MUSIC + LIVE BEAT DETECTION ===== */
-        /* Plays the local bg-music.mp3 (the operator's own file, copied into this folder) and analyses
-           its actual frequency energy in real time to drive the fireworks/reveal — no fixed BPM guess,
-           it reacts to whatever this specific track actually does. */
+        /* מוזיקת הרקע של העיצוב הישן (bg-music.mp3) הוסרה — לא מתאימה לעיצוב החדש.
+           נשאר "מנוע" שקט עם אותו ממשק, כדי שהפתיחה (פעימות הלוגו והמעבר) תרוץ לפי שעון בלי שום צליל. */
         const MusicEngine = (function() {
-            let ctx, masterGain, audioEl;
-            let started = false, muted = false, lastVolume = 0.6;
-            let trackStarted = false;   // האם המנגינה כבר הוחל לנגן (מתחילת המופע) בפועל
-            let trackWallStart = 0;     // שעון-קיר של רגע תחילת המופע — fallback לתזמון הזיקוקים כשהאודיו חסום
-
-            /* init() רץ מתוך מחווה אמיתית (לחיצה/מקש) ומטרתו לשחרר את מדיניות ה-autoplay:
-               הוא יוצר את ה-AudioContext ואת אלמנט ה-<audio>, ומריץ ניגון-גישוש שקט (muted) ומיד עוצר
-               ומאפס ל-0. כך הדפדפן מסמן את ה-<audio> כ"מותר לנגן", והניגון האמיתי (startTrack) שיקרה
-               מאוחר יותר — כשהמסך נפתח בשינוי class תכנותי, בלי מחווה — כבר לא ייחסם. */
-            function init() {
-                if (started) return;
-                started = true;
-                ctx = new (window.AudioContext || window.webkitAudioContext)();
-                masterGain = ctx.createGain();
-                masterGain.gain.value = lastVolume;
-                masterGain.connect(ctx.destination);
-                if (ctx.state === 'suspended') ctx.resume();
-
-                audioEl = document.createElement('audio');
-                audioEl.src = BG_MUSIC_DATA_URI;
-                audioEl.preload = 'auto';
-                audioEl.volume = muted ? 0 : lastVolume;   // ניגון ישיר של הקובץ (לא דרך AudioContext) — עובד גם מ-file:// בלי השתקת CORS
-                document.body.appendChild(audioEl);
-
-                // ניגון-גישוש שקט לשחרור המדיניות, ואז איפוס — כדי שהמנגינה לא תישמע לפני שהמסך נפתח
-                audioEl.muted = true;
-                const prime = audioEl.play();
-                if (prime && prime.then) {
-                    prime.then(() => {
-                        if (!trackStarted) { audioEl.pause(); audioEl.currentTime = 0; audioEl.muted = false; }
-                    }).catch(() => { audioEl.muted = false; });
-                } else {
-                    if (!trackStarted) { try { audioEl.pause(); audioEl.currentTime = 0; } catch(e){} audioEl.muted = false; }
-                }
-            }
-
-            /* הניגון האמיתי של המנגינה מתחילת המופע — נקרא כשהמסך נפתח (הפתיחה). */
-            function startTrack() {
-                if (!started) init();
-                trackStarted = true;
-                trackWallStart = Date.now();   // עוגן שעון-קיר — הזיקוקים ימשיכו לפי זה גם אם האודיו חסום
-                if (ctx && ctx.state === 'suspended') ctx.resume();
-                if (audioEl) {
-                    audioEl.muted = false;
-                    audioEl.volume = muted ? 0 : lastVolume;
-                    try { audioEl.currentTime = 0; } catch(e){}
-                    audioEl.play().catch(() => {});
-                }
-            }
-
-            function resume() {
-                if (ctx && ctx.state === 'suspended') ctx.resume();
-                // מחדשים ניגון רק אם המנגינה כבר הוחלה (אחרי פתיחת המסך) — כדי לא להתחיל אותה מוקדם מדי.
-                // אם היא משתחררת באיחור (הייתה חסומה) — מדלגים לנקודה שבה המופע נמצא לפי שעון-הקיר,
-                // כדי שהמנגינה והזיקוקים שנותרו יישארו מסונכרנים.
-                if (trackStarted && audioEl && audioEl.paused) {
-                    const elapsed = (Date.now() - trackWallStart) / 1000;
-                    if (elapsed > 0.4) { try { audioEl.currentTime = elapsed; } catch(e){} }
-                    audioEl.play().catch(() => {});
-                }
-            }
-
-            /* exact playback position of the real track — used to fire fireworks at pre-analyzed timestamps.
-               אם האודיו חסום (מדיניות autoplay, אין מחווה בחלון ההקרנה) — נופלים לשעון-קיר מרגע פתיחת המסך,
-               כך שהזיקוקים תמיד יורים בזמן; המנגינה מצטרפת ברגע שמחווה משחררת אותה (resume). */
-            function getCurrentTime() {
-                if (audioEl && !audioEl.paused && audioEl.currentTime > 0.05) return audioEl.currentTime;
-                return trackStarted ? (Date.now() - trackWallStart) / 1000 : 0;
-            }
-
-            /* one-shot synthesized punch layered under the real track at the big drop moment */
-            function dropHit() {
-                if (!ctx) return;
-                const now = ctx.currentTime;
-                const bass = ctx.createOscillator();
-                bass.type = 'sine';
-                bass.frequency.setValueAtTime(120, now);
-                bass.frequency.exponentialRampToValueAtTime(32, now + 0.5);
-                const bassGain = ctx.createGain();
-                bassGain.gain.setValueAtTime(0.8, now);
-                bassGain.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
-                bass.connect(bassGain).connect(masterGain);
-                bass.start(now); bass.stop(now + 1.2);
-            }
-
-            /* bigger, deeper punch for the final firework that transitions into the next screen */
-            function bigBoom() {
-                if (!ctx) return;
-                const now = ctx.currentTime;
-                const bass = ctx.createOscillator();
-                bass.type = 'sine';
-                bass.frequency.setValueAtTime(150, now);
-                bass.frequency.exponentialRampToValueAtTime(26, now + 0.75);
-                const bassGain = ctx.createGain();
-                bassGain.gain.setValueAtTime(1, now);
-                bassGain.gain.exponentialRampToValueAtTime(0.001, now + 1.7);
-                bass.connect(bassGain).connect(masterGain);
-                bass.start(now); bass.stop(now + 1.8);
-
-                const bufferSize = ctx.sampleRate * 1.6;
-                const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-                const data = buffer.getChannelData(0);
-                for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 1.6);
-                const noise = ctx.createBufferSource();
-                noise.buffer = buffer;
-                const noiseFilter = ctx.createBiquadFilter();
-                noiseFilter.type = 'highpass';
-                noiseFilter.frequency.value = 500;
-                const noiseGain = ctx.createGain();
-                noiseGain.gain.value = 0.7;
-                noise.connect(noiseFilter).connect(noiseGain).connect(masterGain);
-                noise.start(now);
-            }
-
-            function setVolume(v) { lastVolume = v; if (!muted) { if (audioEl) audioEl.volume = v; if (masterGain) masterGain.gain.value = v; } }
-            function setMuted(m) { muted = m; if (audioEl) audioEl.volume = m ? 0 : lastVolume; if (masterGain) masterGain.gain.value = m ? 0 : lastVolume; }
-
-            /* האם המנגינה באמת מתנגנת בפועל (ולא רק "התבקשה") — משמש לדיווח סטטוס למפעיל */
-            function isPlaying() { return !!(audioEl && !audioEl.paused && audioEl.currentTime > 0.05); }
-
-            return { init, startTrack, resume, getCurrentTime, dropHit, bigBoom, setVolume, setMuted, isPlaying };
+            let trackWallStart = 0, trackStarted = false;
+            function startTrack() { trackStarted = true; trackWallStart = Date.now(); }
+            function getCurrentTime() { return trackStarted ? (Date.now() - trackWallStart) / 1000 : 0; }
+            const noop = function() {};
+            return { init: noop, startTrack, resume: noop, getCurrentTime, dropHit: noop, bigBoom: noop,
+                     setVolume: noop, setMuted: noop, isPlaying: () => true };
         })();
 
         /* ===== DECORATIVE BACKGROUND BUBBLES (site-wide look) ===== */
@@ -682,17 +557,7 @@
                 return !!(btn && btn.dataset.muted === 'true');
             }
 
-            function startLocalMusicFallback() {
-                if (fallbackAudio) return;   // לכל היותר פעם אחת
-                // משתיקים את ההקרנה — שמחווה מאוחרת שם לא תגרום למוזיקה כפולה
-                sendToProjection('mute', true);
-                fallbackAudio = document.createElement('audio');
-                fallbackAudio.src = BG_MUSIC_DATA_URI;
-                fallbackAudio.preload = 'auto';
-                fallbackAudio.volume = opIsMuted() ? 0 : currentOpVolume();
-                document.body.appendChild(fallbackAudio);
-                fallbackAudio.play().catch(() => {});
-            }
+            function startLocalMusicFallback() {}   // אין מוזיקת רקע יותר — אין מה לנגן כגיבוי
 
             function armMusicFallback() {
                 if (fallbackTimer || musicStatusResolved) return;
